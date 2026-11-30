@@ -18,10 +18,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: "npm"
 
       - name: Install dependencies
@@ -29,6 +29,11 @@ jobs:
 
       - name: Run Vitest Unit Tests
         run: npm test
+
+      - name: Run quiz player browser tests
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:browser
 
       - name: Run TypeScript & Vite Build
         run: npm run build

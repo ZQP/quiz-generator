@@ -1,6 +1,7 @@
 # Node / Electron / Tauri
 node_modules/
 dist/
+test-results/
 build/
 out/
 .env

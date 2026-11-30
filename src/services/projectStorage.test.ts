@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import {
   loadProjects,
+  saveProjects,
   createNewProject,
   deleteProject,
   duplicateProject,
@@ -84,6 +85,21 @@ describe("projectStorage", () => {
     const projects = loadProjects();
     expect(projects.length).toBe(1);
     expect(projects[0].title).toBe("Demenz-Quiz");
+  });
+
+  it.each([0, 1, 3, 5])("restores the selected revision %i after quota compaction", selected => {
+    const project = createNewProject(mockQuiz);
+    project.history = Array.from({ length: 6 }, (_, i) => ({ ...mockQuiz, title: "Revision " + i }));
+    project.currentIndex = selected;
+    const write = localStorage.setItem;
+    localStorage.setItem = (key, value) => {
+      if (JSON.parse(value)[0].history.length > 4) throw new Error("QuotaExceededError");
+      write(key, value);
+    };
+    expect(saveProjects([project])).toBe(true);
+    const [restored] = loadProjects();
+    expect(restored.history).toHaveLength(4);
+    expect(restored.history[restored.currentIndex].title).toBe("Revision " + selected);
   });
 
   it("duplicates an existing project", () => {

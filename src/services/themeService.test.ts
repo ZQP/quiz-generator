@@ -91,6 +91,13 @@ describe("themeService ZQP Theme Engine", () => {
     expect(wine.colors.primary).toBe("#722b28");
   });
 
+  it("honors the selected theme in projects carrying an older custom snapshot", () => {
+    const custom = duplicateTheme(getThemeById("zqp-sirocco"));
+    expect(getThemeById("zqp-petrol", custom).id).toBe("zqp-petrol");
+    expect(getThemeById(custom.id, custom)).toBe(custom);
+    expect(getThemeById(undefined, custom)).toBe(custom);
+  });
+
   it("allows duplicating an existing theme as a base for customization", () => {
     const base = getThemeById("zqp-petrol");
     const duplicate = duplicateTheme(base, "Mein ZQP Theme");

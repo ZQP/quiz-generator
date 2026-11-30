@@ -1,7 +1,7 @@
 {
   "name": "zqp-quiz-generator",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "scripts": {
     "start": "vite",
@@ -9,6 +9,7 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:browser": "playwright test",
     "tauri": "tauri",
     "app": "tauri dev",
     "build:app": "pwsh -NoProfile -Command \"$key = (Get-Content src-tauri/zqp-updater.key -Raw).Trim(); $env:TAURI_SIGNING_PRIVATE_KEY = $key; $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ''; npx tauri build; New-Item -ItemType Directory -Force -Path release; $setup = Get-ChildItem 'src-tauri/target/release/bundle/nsis/*-setup.exe' | Sort-Object LastWriteTime -Descending | Select-Object -First 1; Copy-Item $setup.FullName -Destination 'release/ZQP-Quiz-Generator-Setup.exe' -Force; Copy-Item ($setup.FullName + '.sig') -Destination 'release/ZQP-Quiz-Generator-Setup.exe.sig' -Force; Copy-Item 'src-tauri/target/release/app.exe' -Destination 'release/ZQP-Quiz-Generator.exe' -Force\""
@@ -27,6 +28,7 @@
     "tailwind-merge": "^3.0.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "@tauri-apps/cli": "^2.2.0",
     "@types/node": "^22.13.1",
     "@types/react": "^19.0.8",
@@ -36,7 +38,7 @@
     "postcss": "^8.5.1",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3",
-    "vite": "^6.1.0",
-    "vitest": "^4.1.11"
+    "vite": "^6.4.6",
+    "vitest": "^4.1.12"
   }
 }

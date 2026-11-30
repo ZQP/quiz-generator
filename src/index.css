@@ -179,71 +179,51 @@ body {
   background-size: 8px 8px;
 }
 
-/* ==============================================================
-   BARRIEREFREIHEIT / ACCESSIBILITY: GROSSE SCHRIFTGRÖSSE (A+)
-   ============================================================== */
-
-.zqp-font-large {
-  font-size: 1.15em;
+/* The hidden, inert station views and the active view share a single grid cell.
+   Its intrinsic size tracks wrapping, late web fonts and editor changes. */
+.zqp-screen-stack, .zqp-measurements {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
+.zqp-screen-stack > *, .zqp-measurements > * { grid-area: 1 / 1; min-width: 0; }
+.zqp-measurements { visibility: hidden; pointer-events: none; }
+.zqp-screen-body { display: flex; flex-direction: column; min-width: 0; }
+.zqp-feedback-drawer { align-self: end; }
+.zqp-quiz { overflow-wrap: anywhere; container-type: inline-size; --zqp-quiz-em: 1em; }
+.zqp-quiz footer, .zqp-quiz footer > div { flex-wrap: wrap; max-width: 100%; }
+.zqp-quiz button, .zqp-quiz .inline-flex, .zqp-quiz .zqp-papercut-tag { max-width: 100%; }
+.zqp-quiz button > span, .zqp-quiz .inline-flex > span { min-width: 0; }
+.zqp-quiz svg { flex-shrink: 0; }
+.zqp-quiz .zqp-task .flex.justify-between { flex-wrap: wrap; }
+.zqp-quiz .zqp-task .zqp-draggable.flex.justify-between > span:first-child { flex: 1 1 min-content; }
+.zqp-quiz .zqp-task .shrink-0 { max-width: 100%; }
+.zqp-quiz .zqp-task .zqp-draggable > .shrink-0 { flex-wrap: wrap; }
+.zqp-quiz .zqp-task .zqp-draggable > .min-w-0 { flex: 1; }
+.zqp-quiz .zqp-task [data-drop-blank-id] { display: inline-block; }
 
-.zqp-font-large .text-\[9px\] {
-  font-size: 11px !important;
-  line-height: 1.35 !important;
+@property --zqp-quiz-em {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 16px;
 }
-
-.zqp-font-large .text-\[10px\] {
-  font-size: 12px !important;
-  line-height: 1.4 !important;
+.zqp-quiz [class~="text-[9px]"] { font-size: calc(var(--zqp-quiz-em) * 0.5625); }
+.zqp-quiz [class~="text-[10px]"] { font-size: calc(var(--zqp-quiz-em) * 0.625); }
+.zqp-quiz [class~="text-[11px]"] { font-size: calc(var(--zqp-quiz-em) * 0.6875); }
+.zqp-quiz [class~="text-[12px]"] { font-size: calc(var(--zqp-quiz-em) * 0.75); }
+.zqp-quiz [class~="text-[13px]"] { font-size: calc(var(--zqp-quiz-em) * 0.8125); }
+.zqp-quiz [class~="text-[14px]"] { font-size: calc(var(--zqp-quiz-em) * 0.875); }
+.zqp-quiz .text-xs { font-size: calc(var(--zqp-quiz-em) * .75); }
+.zqp-quiz .text-sm { font-size: calc(var(--zqp-quiz-em) * .875); }
+.zqp-quiz .text-base { font-size: var(--zqp-quiz-em); }
+.zqp-quiz .text-xs:not([class*="leading-"]) { line-height: 1.333333; }
+.zqp-quiz .text-sm:not([class*="leading-"]) { line-height: 1.428571; }
+.zqp-quiz .text-base:not([class*="leading-"]) { line-height: 1.5; }
+@container (min-width: 640px) {
+  .zqp-quiz [class~="sm:text-xs"] { font-size: calc(var(--zqp-quiz-em) * .75); }
+  .zqp-quiz [class~="sm:text-sm"] { font-size: calc(var(--zqp-quiz-em) * .875); }
+  .zqp-quiz [class~="sm:text-base"] { font-size: var(--zqp-quiz-em); }
+  .zqp-quiz [class~="sm:text-lg"] { font-size: calc(var(--zqp-quiz-em) * 1.125); }
 }
-
-.zqp-font-large .text-\[11px\] {
-  font-size: 13.5px !important;
-  line-height: 1.45 !important;
+@media print {
+  .zqp-measurements { display: none; }
 }
-
-.zqp-font-large .text-xs,
-.zqp-font-large .text-\[12px\] {
-  font-size: 14.5px !important;
-  line-height: 1.45 !important;
-}
-
-.zqp-font-large .text-\[13px\] {
-  font-size: 15.5px !important;
-  line-height: 1.5 !important;
-}
-
-.zqp-font-large .text-sm,
-.zqp-font-large .text-\[14px\] {
-  font-size: 16.5px !important;
-  line-height: 1.5 !important;
-}
-
-.zqp-font-large .text-base,
-.zqp-font-large .text-\[15px\],
-.zqp-font-large .text-\[16px\] {
-  font-size: 18.5px !important;
-  line-height: 1.55 !important;
-}
-
-.zqp-font-large .text-lg {
-  font-size: 21px !important;
-  line-height: 1.6 !important;
-}
-
-.zqp-font-large .text-xl {
-  font-size: 23px !important;
-  line-height: 1.6 !important;
-}
-
-.zqp-font-large h3 {
-  font-size: 1.1rem !important;
-  line-height: 1.45 !important;
-}
-
-.zqp-font-large .zqp-papercut-card p,
-.zqp-font-large .zqp-papercut-card span:not(.zqp-papercut-tag) {
-  font-size: 14px !important;
-  line-height: 1.45 !important;
-}
-

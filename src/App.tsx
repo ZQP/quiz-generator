@@ -24,6 +24,7 @@ import {
   setActiveProjectId,
   importProjectFromJson,
   stripCompiledBundle,
+  trimHistory,
 } from "./services/projectStorage";
 import { Eye, Code2, Sparkles, PlusCircle, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 
@@ -121,8 +122,12 @@ export const App: React.FC = () => {
           DRAFT_STORAGE_KEY,
           JSON.stringify({ history: compactHistory, index: historyIndex })
         );
-      } catch (err) {
-        console.warn("Konnte Entwurf nicht in localStorage speichern:", err);
+      } catch {
+        try {
+          localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(trimHistory(quizHistory, historyIndex)));
+        } catch (err) {
+          console.warn("Konnte Entwurf nicht in localStorage speichern:", err);
+        }
       }
 
       if (activeProjectId) {
@@ -359,7 +364,7 @@ export const App: React.FC = () => {
     const updated: QuizGenerationResult = {
       ...currentQuiz,
       themeId,
-      customTheme: customTheme || currentQuiz.customTheme,
+      customTheme,
     };
     const bundle = compileQuizToBundle(updated);
     const fullUpdated: QuizGenerationResult = {

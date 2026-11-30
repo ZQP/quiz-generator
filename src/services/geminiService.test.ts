@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  callGeminiApiWithFallback,
   buildEditorialPromptBlock,
   findSourceCitationsForStation,
   generateStationVariantsWithGemini,
@@ -117,5 +118,27 @@ describe("geminiService model validation and migration", () => {
     expect(loaded.selectedModel).toBe("gemini-3.8-flash");
     expect(loaded.availableModels).toContain("gemini-3.8-flash");
     expect(loaded.availableModels).not.toContain("gemini-3.0-flash");
+  });
+});
+
+describe("Gemini model fallback", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each(["HTTP error", "empty", "success", "changed setting"])("persists only a usable reply (%s)", async scenario => {
+    const model = "gemini-2.5-flash";
+    let saved = JSON.stringify({ selectedModel: model });
+    vi.stubGlobal("localStorage", { getItem: () => saved, setItem: (_key: string, value: string) => { saved = value; } });
+    const request = vi.fn()
+      .mockResolvedValueOnce(new Response("{}", { status: 404 }))
+      .mockImplementationOnce(async () => {
+        if (scenario === "changed setting") saved = JSON.stringify({ selectedModel: "gemini-2.5-pro" });
+        const data = scenario === "empty" ? {} : { candidates: [{ content: { parts: [{ text: "Antwort" }] } }] };
+        return new Response(JSON.stringify(data), { status: scenario === "HTTP error" ? 503 : 200 });
+      });
+    vi.stubGlobal("fetch", request);
+    const result = callGeminiApiWithFallback({ apiKey: "test", model, payload: {} });
+    if (scenario === "success" || scenario === "changed setting") await expect(result).resolves.toBe("Antwort");
+    else await expect(result).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(saved).selectedModel).toBe(scenario === "success" ? "gemini-3.8-flash" : scenario === "changed setting" ? "gemini-2.5-pro" : model);
   });
 });

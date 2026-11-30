@@ -14,6 +14,15 @@ Ein Windows-Desktop-Werkzeug zur KI-gestützten Erstellung barrierearmer HTML5-Q
   - JavaScript (barrierefreie Interaktionslogik)
 - **Bibliotheks-Statusanzeige**: Klare Kennzeichnung, ob für das Quiz Tailwind CSS und/oder Font Awesome auf der Webseite zugeschaltet werden müssen.
 
+## Neu in v0.4.1 (Fester Quizrahmen und direkte Rückmeldung bei Mythos/Fakt)
+
+- Alle zehn Quiztypen verwenden in Vorschau, HTML-Export und CMS einen gemeinsamen Rahmen pro Quiz. Die höchste Aufgabe einschließlich Rückmeldung bestimmt die Höhe. Kürzere Aufgaben stehen mittig.
+- Bei Mythos/Fakt zählt die erste Zuordnung jeder Aussage. Aussage, „Mythos“ und „Fakt“ stehen auf drei gleich großen Karten. Die Erklärung erscheint direkt darunter. Beschriftungen, Bedienhinweis und Erklärungen sind im Stationseditor anpassbar.
+- Der Quizplayer übernimmt die Schriftgröße der Webseite. Stationszähler, Schriftgrößenschalter und die bisherige Fußzeile entfallen. Die Auswertung wächst mit und zeigt alle Stationen sowie „Wiederholen“.
+- Das Exportskript für HTML und CMS ist repariert. Bereits veröffentlichte Quizze erhalten die Änderungen durch erneuten Export.
+- Beim Kürzen des lokalen Verlaufs bleibt die ausgewählte Revision erhalten. Der Wechsel zum Standarddesign funktioniert wieder. Ein Gemini-Ersatzmodell wird erst nach einer erfolgreichen Antwort übernommen.
+- Die Entwicklungsabhängigkeiten wurden aktualisiert, um fünf gemeldete Schwachstellen zu beheben.
+
 ## Neu in v0.4.0 (Authentisches ZQP Theme-System, Formular-Synchronisation & 6 differenzierte Vorlagen)
 
 - **Authentisches ZQP Theme-System**:

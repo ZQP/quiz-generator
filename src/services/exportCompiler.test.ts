@@ -195,14 +195,17 @@ describe("exportCompiler - compileQuizToBundle", () => {
     expect(bundle.html).toContain('id="zqp-game-root"');
     expect(bundle.html).toContain('id="zqp-drawer"');
     expect(bundle.html).toContain('id="zqp-station-content"');
-    expect(bundle.html).toContain("Stiftung Zentrum für Qualität in der Pflege");
+    expect(bundle.html).not.toContain("Stiftung Zentrum für Qualität in der Pflege");
+    expect(bundle.html).not.toContain("zqp-station-counter");
+    expect(bundle.html).not.toContain("zqp-font-controls");
+    expect(() => new Function(bundle.js)).not.toThrow();
   });
 
   it("includes dilemma interactive logic and dispatcher in generated JavaScript", () => {
     const bundle = compileQuizToBundle(sampleQuiz);
 
     expect(bundle.js).toContain("renderDilemma");
-    expect(bundle.js).toContain("window.zqpSelectDilemma");
+    expect(bundle.js).toContain("actions.zqpSelectDilemma");
     expect(bundle.js).toContain('st.type === "dilemma"');
   });
 
@@ -221,7 +224,7 @@ describe("exportCompiler - compileQuizToBundle", () => {
     // When disabled / omitted
     const bundleDefault = compileQuizToBundle(sampleQuiz);
     expect(bundleDefault.css).toContain("@media print");
-    expect(bundleDefault.js).toContain("var enablePrintSummary = false;");
+    expect(bundleDefault.html).not.toContain('data-action="Print"');
 
     // When explicitly enabled
     const quizWithPrint: QuizGenerationResult = {
@@ -229,8 +232,8 @@ describe("exportCompiler - compileQuizToBundle", () => {
       enablePrintSummary: true,
     };
     const bundleWithPrint = compileQuizToBundle(quizWithPrint);
-    expect(bundleWithPrint.js).toContain("var enablePrintSummary = true;");
-    expect(bundleWithPrint.js).toContain("Ergebnis als PDF drucken");
+    expect(bundleWithPrint.html).toContain('data-action="Print"');
+    expect(bundleWithPrint.html).toContain("Ergebnis als PDF drucken");
     expect(bundleWithPrint.js).toContain("window.print()");
   });
 
@@ -288,10 +291,22 @@ describe("exportCompiler - compileQuizToBundle", () => {
 
     const bundle = compileQuizToBundle(quizWithBranching);
     expect(bundle.js).toContain("renderBranchingScenario");
-    expect(bundle.js).toContain("window.zqpSelectBranchingChoice");
-    expect(bundle.js).toContain("window.zqpResetBranching");
+    expect(bundle.js).toContain("actions.zqpSelectBranchingChoice");
+    expect(bundle.js).toContain("actions.zqpResetBranching");
     expect(bundle.js).toContain('st.type === "branching_scenario"');
     expect(bundle.fullStandaloneHtml).toContain("Unruhe am Abend");
+  });
+
+  it("uses Weiter for Mythos with standard navigation and keeps editorial labels", () => {
+    const myth = sampleQuiz.stations.find(station => station.type === "myth_fact")!;
+    const quiz = { ...sampleQuiz, stations: [myth] };
+    const primaryLabel = (data: QuizGenerationResult) =>
+      compileQuizToBundle(data).html.match(/id="zqp-btn-action"[^>]*>([^<]*)</)?.[1].trim();
+    expect(primaryLabel({ ...quiz, customLabels: undefined })).toBe("Weiter");
+    expect(primaryLabel({ ...quiz, customLabels: { finishStationLabel: "Zur Gesamtauswertung" } })).toBe("Weiter");
+    expect(primaryLabel({ ...quiz, customLabels: { finishStationLabel: "Ergebnis öffnen" } })).toBe("Ergebnis öffnen");
+    expect(primaryLabel({ ...quiz, stations: [myth, sampleQuiz.stations[0]],
+      customLabels: { nextStationLabel: "Nächste Station" } })).toBe("Weiter");
   });
 
   it("applies active theme colors to CSS variables and tailwindConfig", () => {

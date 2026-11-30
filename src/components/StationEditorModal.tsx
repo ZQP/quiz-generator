@@ -1,3 +1,4 @@
+import { mythExplanation } from "../services/stationLayout";
 import React, { useState, useEffect } from "react";
 import {
   X,
@@ -339,7 +340,7 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
       lowScoreText: "{solved} von {total} Stationen gelöst ({percent}%). Nutzen Sie die ZQP-Erklärungen zur Vertiefung.",
       zeroScoreTitle: "Praxistest durchlaufen",
       zeroScoreText: "Keine Station eigenständig gelöst. Wiederholen Sie das Training, um das Wissen zu festigen.",
-      restartButtonText: "Praxistest wiederholen",
+      restartButtonText: "Wiederholen",
       printButtonText: "Ergebnis als PDF drucken",
     }))
   );
@@ -354,7 +355,7 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
       bucketDontHeader: "Vermeiden (Don't)",
       nextStationLabel: "Nächste Station",
       finishStationLabel: "Zur Gesamtauswertung",
-      restartQuizLabel: "Praxistest wiederholen",
+      restartQuizLabel: "Wiederholen",
     }))
   );
   const [isVariantsModalOpen, setIsVariantsModalOpen] = useState<boolean>(false);
@@ -396,7 +397,7 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
             lowScoreText: "{solved} von {total} Stationen gelöst ({percent}%). Nutzen Sie die ZQP-Erklärungen zur Vertiefung.",
             zeroScoreTitle: "Praxistest durchlaufen",
             zeroScoreText: "Keine Station eigenständig gelöst. Wiederholen Sie das Training, um das Wissen zu festigen.",
-            restartButtonText: "Praxistest wiederholen",
+            restartButtonText: "Wiederholen",
             printButtonText: "Ergebnis als PDF drucken",
           }
         )
@@ -415,7 +416,7 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
             bucketDontHeader: "Vermeiden (Don't)",
             nextStationLabel: "Nächste Station",
             finishStationLabel: "Zur Gesamtauswertung",
-            restartQuizLabel: "Praxistest wiederholen",
+            restartQuizLabel: "Wiederholen",
           }
         )
       )
@@ -896,6 +897,22 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
               />
             </div>
 
+            {currentStation.type === "myth_fact" ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {([
+                  ["mythHint", "Bedienhinweis (optional)", ""],
+                  ["mythLabel", "Beschriftung für Mythos", "Mythos"],
+                  ["factLabel", "Beschriftung für Fakt", "Fakt"],
+                ] as const).map(([key, label, placeholder]) => (
+                  <label key={key} className={`block text-xs font-bold text-[#1b5c53] ${key === "mythHint" ? "md:col-span-2" : ""}`}>
+                    {label}
+                    <input value={currentStation[key] || ""} placeholder={placeholder}
+                      onChange={(e) => handleUpdateStation(key, e.target.value)}
+                      className="mt-1 w-full text-xs font-normal p-2.5 rounded-lg border border-[#bbd1cd]" />
+                  </label>
+                ))}
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-[#1b5c53] mb-1">
@@ -921,6 +938,7 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
                 />
               </div>
             </div>
+            )}
 
             {/* Type-Specific Items Editor */}
             <div className="pt-2 border-t border-[#e2ddd5]">
@@ -1427,16 +1445,16 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
               )}
 
               {/* MYTH VS FACT */}
-              {currentStation.type === "myth_fact" && currentStation.mythFactItems && (
+              {currentStation.type === "myth_fact" && (
                 <div className="space-y-2.5">
-                  {currentStation.mythFactItems.map((item, mIdx) => (
+                  {(currentStation.mythFactItems || []).map((item, mIdx) => (
                     <div key={item.id || mIdx} className="p-2.5 bg-[#f3f8f7] rounded-xl border border-[#bbd1cd] space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <select
                           value={item.isFact ? "fact" : "myth"}
                           onChange={(e) => {
                             const newM = [...currentStation.mythFactItems!];
-                            newM[mIdx].isFact = e.target.value === "fact";
+                            newM[mIdx] = { ...newM[mIdx], isFact: e.target.value === "fact" };
                             handleUpdateStation("mythFactItems", newM);
                           }}
                           className={`text-xs font-bold px-2 py-1 rounded border ${
@@ -1468,33 +1486,36 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
                         value={item.statement}
                         onChange={(e) => {
                           const newM = [...currentStation.mythFactItems!];
-                          newM[mIdx].statement = e.target.value;
+                          newM[mIdx] = { ...newM[mIdx], statement: e.target.value };
                           handleUpdateStation("mythFactItems", newM);
                         }}
                         placeholder="Aussage / Behauptung..."
                         className="w-full text-xs p-2 rounded-lg border border-[#bbd1cd] bg-white"
                       />
 
-                      <input
-                        type="text"
-                        value={item.explanation || ""}
-                        onChange={(e) => {
-                          const newM = [...currentStation.mythFactItems!];
-                          newM[mIdx].explanation = e.target.value;
-                          handleUpdateStation("mythFactItems", newM);
-                        }}
-                        placeholder="Fachliche Aufklärung..."
-                        className="w-full text-xs p-1.5 rounded-lg border border-[#bbd1cd] bg-white text-gray-700"
-                      />
+                      <label className="block text-xs font-bold text-[#1b5c53]">
+                        Erklärung
+                        <textarea
+                          rows={3}
+                          value={mythExplanation(currentStation, item)}
+                          onChange={(e) => {
+                            const items = [...currentStation.mythFactItems!];
+                            items[mIdx] = { ...items[mIdx], feedbackText: e.target.value };
+                            handleUpdateStation("mythFactItems", items);
+                          }}
+                          aria-label="Erklärung zu dieser Aussage"
+                          className="mt-1 w-full text-xs font-normal p-2 rounded-lg border border-[#bbd1cd] bg-white text-gray-700"
+                        />
+                      </label>
                     </div>
                   ))}
 
-                  {currentStation.mythFactItems.length < 6 && (
+                  {(currentStation.mythFactItems || []).length < 6 && (
                     <button
                       type="button"
                       onClick={() => {
                         const newM = [
-                          ...currentStation.mythFactItems!,
+                          ...(currentStation.mythFactItems || []),
                           {
                             id: `myth-${Date.now()}`,
                             statement: `Behauptung ${currentStation.mythFactItems!.length + 1}...`,
@@ -1510,6 +1531,21 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
                       <span>+ Weitere Mythos/Fakt-Aussage hinzufügen</span>
                     </button>
                   )}
+                  <details className="text-xs text-[#1b5c53]">
+                    <summary className="cursor-pointer font-semibold">Überschriften der Rückmeldungen</summary>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-2">
+                      {([
+                        ["mythCorrectLabel", "Überschrift bei richtiger Antwort", "Gut erkannt"],
+                        ["mythIncorrectLabel", "Überschrift bei falscher Antwort", "Leider nicht richtig"],
+                      ] as const).map(([key, label, placeholder]) => (
+                        <label key={key} className="font-semibold">{label}
+                          <input value={currentStation[key] || ""} placeholder={placeholder}
+                            onChange={(e) => handleUpdateStation(key, e.target.value)}
+                            className="mt-1 w-full font-normal p-2 rounded-lg border border-[#bbd1cd]" />
+                        </label>
+                      ))}
+                    </div>
+                  </details>
                 </div>
               )}
 
@@ -2130,7 +2166,7 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
                     type="text"
                     value={resultConfig.restartButtonText || ""}
                     onChange={(e) => setResultConfig((prev) => ({ ...prev, restartButtonText: e.target.value }))}
-                    placeholder="Praxistest wiederholen"
+                    placeholder="Wiederholen"
                     className="w-full text-xs p-2 rounded-lg border border-[#bbd1cd] bg-white text-[#3a352d] outline-none"
                   />
                 </div>
@@ -2248,7 +2284,7 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
                     type="text"
                     value={customLabels.restartQuizLabel || ""}
                     onChange={(e) => setCustomLabels((prev) => ({ ...prev, restartQuizLabel: e.target.value }))}
-                    placeholder="Praxistest wiederholen"
+                    placeholder="Wiederholen"
                     className="w-full text-xs p-2 rounded-lg border border-[#bbd1cd] bg-white text-[#3a352d] outline-none"
                   />
                 </div>

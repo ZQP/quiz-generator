@@ -17,10 +17,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: "npm"
 
       - name: Install Rust Stable
@@ -34,6 +34,16 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      - name: Read release notes for GitHub and the updater
+        id: notes
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $heading = [regex]::Escape("## Neu in v$version")
+          $entry = [regex]::Match((Get-Content -Raw -Encoding utf8 README.md), "(?ms)^$heading\b[^\n]*\n(?<body>.*?)(?=^## |\z)")
+          $body = if ($entry.Success) { $entry.Groups['body'].Value.Trim() } else { "ZQP Quiz-Generator v$version für Windows." }
+          @('body<<END_RELEASE_NOTES', $body, 'END_RELEASE_NOTES') >> $env:GITHUB_OUTPUT
+
       - name: Build Tauri App & Publish Release
         uses: tauri-apps/tauri-action@v0
         env:
@@ -43,6 +53,6 @@ jobs:
         with:
           tagName: v__VERSION__
           releaseName: "ZQP Quiz-Generator v__VERSION__"
-          releaseBody: "Automatisches Release des ZQP Quiz-Generators (Windows NSIS-Installer und Auto-Updater-Artefakte für zqp.de)."
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false

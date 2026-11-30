@@ -38,6 +38,12 @@ export function stripCompiledBundle(quiz: QuizGenerationResult): QuizGenerationR
   return clean as QuizGenerationResult;
 }
 
+export function trimHistory(history: QuizGenerationResult[], currentIndex: number) {
+  const selected = Number.isInteger(currentIndex) ? Math.max(0, Math.min(currentIndex, history.length - 1)) : 0;
+  const start = Math.min(selected, Math.max(0, history.length - 4));
+  return { history: history.slice(start, start + 4).map(stripCompiledBundle), index: selected - start };
+}
+
 export function saveProjects(projects: QuizProject[]): boolean {
   try {
     const compactProjects = projects.map((p) => ({
@@ -51,12 +57,8 @@ export function saveProjects(projects: QuizProject[]): boolean {
     try {
       // Emergency compaction: keep max 4 revisions per project to stay under quota
       const trimmed = projects.map((p) => {
-        const h = (p.history || []).slice(-4).map(stripCompiledBundle);
-        return {
-          ...p,
-          history: h,
-          currentIndex: Math.min(p.currentIndex, Math.max(0, h.length - 1)),
-        };
+        const compact = trimHistory(p.history || [], p.currentIndex);
+        return { ...p, history: compact.history, currentIndex: compact.index };
       });
       localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(trimmed));
       return true;

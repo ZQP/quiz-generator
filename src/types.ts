@@ -46,6 +46,7 @@ export interface MythFactItem {
   statement: string;
   isFact: boolean; // true = Fakt, false = Mythos
   explanation: string; // Detailed pedagogical justification
+  feedbackText?: string; // Edited inline feedback for this card, including an intentionally empty text.
 }
 
 export interface BucketSortItem {
@@ -156,6 +157,11 @@ export interface QuizStation {
   comparisonScenarios?: ComparisonScenario[];
   options?: QuizQuestionOption[];
   mythFactItems?: MythFactItem[];
+  mythLabel?: string;
+  factLabel?: string;
+  mythHint?: string;
+  mythCorrectLabel?: string;
+  mythIncorrectLabel?: string;
   bucketSortItems?: BucketSortItem[];
   bucketDoLabel?: string;      // Optional override per station
   bucketDontLabel?: string;    // Optional override per station

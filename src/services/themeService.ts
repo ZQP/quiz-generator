@@ -206,7 +206,7 @@ export function getAllThemes(): QuizTheme[] {
 }
 
 export function getThemeById(themeId?: string, customTheme?: QuizTheme): QuizTheme {
-  if (customTheme && customTheme.colors) {
+  if (customTheme?.colors && (!themeId || customTheme.id === themeId)) {
     return customTheme;
   }
   const all = getAllThemes();
