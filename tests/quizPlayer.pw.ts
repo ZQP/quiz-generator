@@ -62,6 +62,35 @@ async function size(root: Locator, width: number, fontSize: number) {
 const height = (root: Locator) => root.evaluate(el => el.getBoundingClientRect().height);
 const visibleBody = (root: Locator) => root.locator(":scope > .zqp-screen-stack > .zqp-screen-body");
 
+// Measure the visible question and its actual controls, independently of the sizing copies.
+async function questionGaps(body: Locator) {
+  return body.locator(".zqp-stage").evaluate(stage => {
+    const box = stage.getBoundingClientRect();
+    const task = stage.firstElementChild!.getBoundingClientRect();
+    const style = getComputedStyle(stage);
+    return {
+      top: task.top - box.top - parseFloat(style.paddingTop),
+      bottom: box.bottom - parseFloat(style.paddingBottom) - task.bottom,
+    };
+  });
+}
+
+async function checkScrollableResult(body: Locator) {
+  const region = body.getByRole("region", { name: "Quiz-Auswertung" });
+  const last = region.getByRole("listitem").last();
+  expect(await region.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(10);
+  const footer = await body.locator("footer").boundingBox();
+  await region.focus();
+  await region.press("Control+End");
+  await expect.poll(() => region.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(2);
+  const viewport = (await region.boundingBox())!;
+  const row = (await last.boundingBox())!;
+  expect(row.y + row.height).toBeLessThanOrEqual(viewport.y + viewport.height + 1);
+  expect(await body.locator("footer").boundingBox()).toEqual(footer);
+  await region.press("Control+Home");
+  await expect.poll(() => region.evaluate(el => el.scrollTop)).toBe(0);
+}
+
 async function compile(page: Page, data: QuizGenerationResult) {
   return page.evaluate(async quiz => {
     const modulePath = "/src/services/exportCompiler.ts";
@@ -74,8 +103,9 @@ async function checkCards(body: Locator) {
     const [top, left, right] = [...grid.children].map(el => el.getBoundingClientRect());
     const task = grid.closest(".zqp-task,.zqp-content")!.getBoundingClientRect();
     const stage = grid.closest(".zqp-stage")!.getBoundingClientRect();
+    const centered = task.height <= stage.height && grid.closest(".zqp-stage")!.scrollTop === 0;
     return [top.width-left.width, top.width-right.width, top.height-left.height, top.height-right.height,
-      top.x+top.width/2-(left.x+right.right)/2, task.y+task.height/2-stage.y-stage.height/2];
+      top.x+top.width/2-(left.x+right.right)/2, centered ? task.y+task.height/2-stage.y-stage.height/2 : 0];
   });
   for (const difference of geometry) expect(Math.abs(difference)).toBeLessThan(1);
 }
@@ -114,6 +144,13 @@ for (const surface of ["Vorschau", "HTML-Datei", "CMS"] as const) {
       const correct = width === 672;
       const footer = body.locator("footer");
       const choose = (name: string) => body.getByRole("button", { name, exact: true }).click();
+      const freeSpace: number[] = [];
+      async function measureQuestion() {
+        const { top, bottom } = await questionGaps(body);
+        expect(Math.abs(top - bottom)).toBeLessThan(1);
+        expect(top).toBeGreaterThan(-1);
+        freeSpace.push(top + bottom);
+      }
       async function feedback(right: boolean, solution: string, next = "Weiter", mythCard = false) {
         const panel = body.getByRole("status");
         await expect(panel.locator(".zqp-answer-heading")).toHaveText(new RegExp(mythCard
@@ -125,7 +162,9 @@ for (const surface of ["Vorschau", "HTML-Datei", "CMS"] as const) {
         expect(await height(root)).toBe(fixed);
         await footer.getByRole("button", { name: next, exact: true }).click();
         await expect(body.getByRole("status")).toHaveCount(0);
+        if (next !== "Auswerten" && next !== "Nächstes Paar" && next !== "Nächste Zuordnung") await measureQuestion();
       }
+      await measureQuestion();
       await checkCards(body);
       await expect(root.getByRole("button", { name: /Lösung anzeigen/ })).toHaveCount(0);
       await expect(footer.getByRole("button")).toBeDisabled();
@@ -181,7 +220,8 @@ for (const surface of ["Vorschau", "HTML-Datei", "CMS"] as const) {
       await feedback(true, "", "Auswerten");
 
       await expect(body.getByRole("img", { name: correct ? "Richtig" : "Nicht richtig", exact: true })).toHaveCount(stations.length);
-      expect(await height(root)).toBeGreaterThanOrEqual(fixed);
+      expect(Math.abs(Math.min(...freeSpace))).toBeLessThan(1);
+      expect(await height(root)).toBe(fixed);
       await footer.getByRole("button", { name: "Wiederholen" }).click();
       await expect(body.getByRole("button", { name: "Mythos", exact: true })).toBeEnabled();
       expect(await height(root)).toBe(fixed);
@@ -190,8 +230,12 @@ for (const surface of ["Vorschau", "HTML-Datei", "CMS"] as const) {
   }
 }
 
-test("Schrift, Breite und die gespeicherte Erklärung bestimmen die Höhe schon vor der ersten Antwort", async ({ page }) => {
-  await preview(page, { ...quiz, stations: [myth] });
+test("Breite, Schrift und bearbeitete Aussagen bestimmen die Höhe vor der ersten Antwort", async ({ page }) => {
+  const items = myth.mythFactItems!;
+  await preview(page, { ...quiz, stations: [{ ...myth, mythFactItems: [
+    { ...items[0], statement: "Wer abends Alkohol trinkt, schläft die ganze Nacht besser und fühlt sich am Morgen erholter." },
+    items[1],
+  ] }] });
   const root = page.locator("#zqp-game-root");
   await size(root, 672, 16);
   const wide = await height(root);
@@ -208,15 +252,21 @@ test("Schrift, Breite und die gespeicherte Erklärung bestimmen die Höhe schon 
   await page.getByText("Überschriften der Rückmeldungen", { exact: true }).click();
   await page.getByLabel("Überschrift bei richtiger Antwort").fill("Stimmt");
   await page.getByLabel("Bedienhinweis (optional)").fill("Karte wählen.");
-  await page.getByLabel("Erklärung zu dieser Aussage").nth(1).fill("Lange neue Erklärung. ".repeat(140));
+  await page.getByPlaceholder("Aussage / Behauptung...").nth(1).fill("Eine längere Aussage. ".repeat(18));
   await page.getByRole("button", { name: "Speichern & Schließen" }).click();
   expect(await height(root)).toBeGreaterThan(wide);
   const body = visibleBody(root);
   const edited = await height(root);
+  await page.getByRole("button", { name: "Station bearbeiten", exact: true }).click();
+  await page.getByLabel("Erklärung zu dieser Aussage").nth(1).fill("Lange neue Erklärung. ".repeat(140));
+  await page.getByRole("button", { name: "Speichern & Schließen" }).click();
+  expect(await height(root)).toBe(edited);
   await expect(body).toContainText("Karte wählen.");
   await body.getByRole("button", { name: "Irrtum" }).click();
   await expect(body.getByRole("status")).toContainText("Stimmt");
   await body.getByRole("button", { name: "Nächste Aussage" }).click();
+  const gaps = await questionGaps(body);
+  expect(Math.abs(gaps.top) + Math.abs(gaps.bottom)).toBeLessThan(1);
   await body.getByRole("button", { name: "Fakt", exact: true }).click();
   await expect(body.getByRole("status")).toContainText("Lange neue Erklärung.");
   expect(await height(root)).toBe(edited);
@@ -235,38 +285,42 @@ test("Die erste Zuordnung bleibt beim Stationswechsel im Editor verbindlich", as
   await expect(body.getByRole("status")).toContainText("Leider nicht richtig");
 });
 
-test("Eine lange Auswertung wächst separat und eingebettete Quizze laufen unabhängig", async ({ page }) => {
+test("Eine lange Auswertung scrollt innerhalb des Rahmens und eingebettete Quizze laufen unabhängig", async ({ page }) => {
   await preview(page);
   const short = { ...myth, mythFactItems: [myth.mythFactItems![0]] };
   const many = Array.from({length: 16}, (_, i) => ({ ...short, id: String(i), title: "Lange Stationsüberschrift mit vollständigem Text " + (i + 1) }));
   const a = await compile(page, { ...quiz, stations: many });
   const b = await compile(page, { ...quiz, stations: [short] });
-  await page.setContent('<style>' + a.css + '</style><div>' + a.html + '</div><div>' + b.html + '</div><script>' + a.js + '</script>');
+  await page.setContent('<style>' + a.css + '</style><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr))">' +
+    a.html + b.html + '</div><script>' + a.js + '</script>');
   const roots = page.locator("[data-zqp-ready]");
   const root = roots.first();
   await size(root, 320, 32);
   const body = visibleBody(root);
   const baseline = await height(root);
   const other = visibleBody(roots.nth(1));
+  expect(await height(roots.nth(1))).toBeLessThan(baseline);
   for (let i = 0; i < many.length; i++) {
     await body.getByRole("button", { name: "Mythos", exact: true }).click();
     expect(await height(root)).toBe(baseline);
     await body.getByRole("button", { name: i === many.length - 1 ? "Auswerten" : "Weiter" }).click();
   }
-  expect(await height(root)).toBeGreaterThan(baseline);
+  expect(await height(root)).toBe(baseline);
   await expect(body.locator(".zqp-result li")).toHaveCount(16);
-  expect(await body.locator("ol").evaluate(el => el.clientHeight >= el.scrollHeight - 1)).toBe(true);
+  await checkScrollableResult(body);
   await expect(other.getByRole("button", { name: "Mythos", exact: true })).toBeEnabled();
   await body.getByRole("button", { name: "Wiederholen" }).click();
   expect(await height(root)).toBe(baseline);
 });
 
 for (const surface of ["Vorschau", "Export"] as const) {
-  test(surface + " misst nur Aufgaben und Rückmeldungen, auch nach einer langen Auswertung", async ({ context }) => {
+  test(surface + " hält bei langer Rückmeldung und Auswertung genau die Höhe der unbeantworteten Frage", async ({ context }) => {
     const heights: number[] = [];
     for (const subtitle of ["Kurz.", "Zusätzlicher Text nur für die Auswertung. ".repeat(130)]) {
       const page = await context.newPage();
-      const data = { ...quiz, stations: [{ ...myth, mythFactItems: [myth.mythFactItems![0]] }], resultScreen: { subtitle } };
+      const longResult = subtitle.length > 10;
+      const data = { ...quiz, stations: [{ ...myth, mythFactItems: [{ ...myth.mythFactItems![0], explanation: "Begründung. ".repeat(200) }] }],
+        enablePrintSummary: longResult, resultScreen: { subtitle, printButtonText: "Die vollständige Auswertung drucken. ".repeat(20) } };
       await preview(page, data);
       if (surface === "Export") {
         const bundle = await compile(page, data);
@@ -277,21 +331,26 @@ for (const surface of ["Vorschau", "Export"] as const) {
       await size(root, 320, 32);
       const initial = await height(root);
       heights.push(initial);
+      const gaps = await questionGaps(body);
+      expect(Math.abs(gaps.top) + Math.abs(gaps.bottom)).toBeLessThan(1);
       await body.getByRole("button", { name: "Fakt", exact: true }).click();
       await expect(body.getByRole("status")).toContainText("Mythos");
       expect(await height(root)).toBe(initial);
-      // For this single card, the wrong answer is the highest obtainable station view.
-      const intrinsic = await root.evaluate(el => {
-        const probes = el.querySelector<HTMLElement>(".zqp-measurements")!;
-        probes.style.display = "none";
-        const natural = el.getBoundingClientRect().height;
-        probes.style.removeProperty("display");
-        return natural;
-      });
-      expect(initial).toBeCloseTo(intrinsic, 0);
+      const feedback = body.getByRole("region", { name: "Rückmeldung zur Antwort" });
+      expect(await feedback.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(100);
       await body.getByRole("button", { name: "Auswerten" }).click();
       await expect(body.getByText(subtitle.trim(), { exact: true })).toBeVisible();
-      if (subtitle.length > 10) expect(await height(root)).toBeGreaterThan(initial * 2);
+      expect(await height(root)).toBe(initial);
+      if (longResult) {
+        await checkScrollableResult(body);
+        expect(await body.locator("footer").evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(10);
+        await page.emulateMedia({ media: "print" });
+        expect(await height(root)).toBeGreaterThan(initial * 2);
+        const result = body.getByRole("region", { name: "Quiz-Auswertung" });
+        expect(await result.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThan(2);
+        await page.emulateMedia({ media: "screen" });
+        expect(await height(root)).toBe(initial);
+      }
       await body.getByRole("button", { name: "Wiederholen" }).click();
       expect(await height(root)).toBe(initial);
       await page.close();

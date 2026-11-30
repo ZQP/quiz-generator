@@ -1,0 +1,38 @@
+/* Only unanswered questions participate in the frame's intrinsic height. */
+#zqp-game-root { align-self: start; }
+#zqp-game-root .zqp-screen-stack { position: relative; }
+#zqp-game-root .zqp-measurements {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  visibility: hidden;
+  pointer-events: none;
+}
+#zqp-game-root .zqp-measurements > .zqp-screen-body {
+  grid-area: 1 / 1;
+  align-self: start;
+}
+/* A font or width change should use the final size on the first layout pass. */
+#zqp-game-root .zqp-measurements * { transition: none !important; animation: none !important; }
+#zqp-game-root .zqp-screen-body { display: flex; flex-direction: column; min-width: 0; }
+
+@media screen {
+  #zqp-game-root .zqp-measurements:not(:empty) + .zqp-screen-body {
+    position: absolute;
+    inset: 0;
+  }
+  #zqp-game-root .zqp-screen-stack > .zqp-screen-body > .zqp-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  /* Custom action labels can wrap to several lines at large text sizes. */
+  #zqp-game-root .zqp-screen-stack > :is(.zqp-finished, .zqp-answered) > footer {
+    max-height: 50%;
+    overflow-y: auto;
+    align-items: safe center;
+  }
+  #zqp-game-root .zqp-stage > :is(.zqp-task, .zqp-content, .zqp-result-view) { flex-shrink: 0; }
+}
+@media print {
+  #zqp-game-root .zqp-measurements { display: none; }
+}

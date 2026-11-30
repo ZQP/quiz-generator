@@ -1,4 +1,3 @@
-import type { FeedbackCatalog } from "./stationFeedback";
 import type { MythFactItem, QuizGenerationResult, QuizStation, StationType } from "../types";
 
 export function stationActionLabel(quiz: QuizGenerationResult, index: number): string {
@@ -25,72 +24,32 @@ export function continuationLabel(type: StationType): string {
   }
 }
 
-// Only obtainable question and answer views take part in the station grid.
-// The final quiz result is rendered separately and can grow beyond that grid.
+// Each entry is a question as it appears before the participant answers it.
 export interface StationLayout {
   mythIndex?: number;
-  matchedExcept?: string;
-  blankWord?: string;
-  emptyBlank?: string;
   nodeId?: string;
   depth?: number;
-  answerKey?: string;
-  correct?: boolean;
-  more?: boolean;
 }
 
-export function stationLayouts(station: QuizStation, catalog: FeedbackCatalog): StationLayout[] {
-  const views: StationLayout[] = [];
-  const addAnswers = (key: string, view: StationLayout, bothButtons = false) => {
-    for (const correct of [true, false]) {
-      if (catalog[key]?.[correct ? "right" : "wrong"]) {
-        // Once a single pair remains, only its correct partner is selectable.
-        if (bothButtons && station.type === "matching" && !correct) {
-          views.push({ ...view, answerKey: key, correct, more: true });
-          continue;
-        }
-        views.push({ ...view, answerKey: key, correct });
-        if (bothButtons) views.push({ ...view, answerKey: key, correct, more: !view.more });
-      }
-    }
-  };
-  if (station.type === "myth_fact") {
-    (station.mythFactItems || []).forEach((_, i, items) => {
-      const view = { mythIndex: i, more: i + 1 < items.length };
-      views.push(view);
-      addAnswers(String(i), view);
-    });
-  } else if (station.type === "branching_scenario") {
-    const scene = station.branchingScenario;
-    const visited = new Set<string>();
-    const visit = (nodeId: string, depth: number) => {
-      const node = scene?.nodes[nodeId];
-      if (!node || visited.has(nodeId)) return;
-      visited.add(nodeId);
-      views.push({ nodeId, depth });
-      node.choices.forEach((choice, i) => {
-        const next = choice.nextStepId;
-        const more = Boolean(next && scene?.nodes[next]?.choices.length);
-        addAnswers(JSON.stringify([nodeId, i]), { nodeId, depth, more }, more && visited.has(next!));
-        if (next && more) visit(next, depth + 1);
-      });
-    };
-    if (scene?.nodes) visit(scene.nodes[scene.rootNodeId] ? scene.rootNodeId : Object.keys(scene.nodes)[0], 1);
-  } else {
-    views.push({});
-    if (station.type === "matching" && (station.matchingPairs?.length || 0) > 1) {
-      station.matchingPairs?.forEach(pair => views.push({ matchedExcept: pair.id }));
-    }
-    if (station.type === "fill_in_the_blank" && (station.fillInBlanks?.length || 0) > 1) {
-      const blanks = station.fillInBlanks!;
-      const words = new Set(blanks.flatMap(blank => blank.options || []));
-      for (const blank of blanks) {
-        words.forEach(blankWord => views.push({ blankWord, emptyBlank: blank.id }));
-      }
-    }
-    const multi = station.type === "matching" ? (station.matchingPairs?.length || 0) > 1
-      : station.type === "bucket_sort" && (station.bucketSortItems?.length || 0) > 1;
-    for (const key of Object.keys(catalog)) addAnswers(key, {}, multi);
+export function stationLayouts(station: QuizStation): StationLayout[] {
+  if (station.type === "myth_fact" && station.mythFactItems?.length) {
+    return station.mythFactItems.map((_, mythIndex) => ({ mythIndex }));
   }
+  const scene = station.branchingScenario;
+  if (station.type !== "branching_scenario" || !scene?.nodes) return [{}];
+  const nodes = scene.nodes;
+
+  const views: StationLayout[] = [];
+  const visited = new Set<string>();
+  function visit(nodeId: string, depth: number) {
+    const node = nodes[nodeId];
+    if (!node || visited.has(nodeId)) return;
+    visited.add(nodeId);
+    views.push({ nodeId, depth });
+    for (const { nextStepId } of node.choices) {
+      if (nextStepId && nodes[nextStepId]?.choices.length) visit(nextStepId, depth + 1);
+    }
+  }
+  visit(nodes[scene.rootNodeId] ? scene.rootNodeId : Object.keys(nodes)[0], 1);
   return views.length ? views : [{}];
 }

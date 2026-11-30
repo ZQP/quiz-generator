@@ -34,7 +34,7 @@ describe("Wertung der ersten abgegebenen Antwort", () => {
     expect(second).toMatchObject({ complete: true, allCorrect: true });
   });
 
-  it("erlaubt dasselbe Wort in zwei Lücken und misst nur die unvollständigen Eingabeansichten", () => {
+  it("erlaubt dasselbe Wort in zwei Lücken und misst die Frage mit leeren Lücken", () => {
     const st: QuizStation = { ...base, type: "fill_in_the_blank", fillInSentence: "[BLANK_1] und [BLANK_2]",
       fillInBlanks: ["BLANK_1", "BLANK_2"].map(id => ({ id, options: ["A", "B"], correctWord: "A" })) };
     const catalog = stationFeedback(st);
@@ -42,7 +42,6 @@ describe("Wertung der ersten abgegebenen Antwort", () => {
     expect(attempt.submit({ BLANK_1: "A" })).toBe(false);
     expect(attempt.submit({ BLANK_1: "A", BLANK_2: "A" })).toBe(true);
     expect(attempt.allCorrect).toBe(true);
-    const partial = stationLayouts(st, catalog).filter(view => view.blankWord);
-    expect(partial.map(view => view.emptyBlank)).toEqual(["BLANK_1", "BLANK_1", "BLANK_2", "BLANK_2"]);
+    expect(stationLayouts(st)).toEqual([{}]);
   });
 });

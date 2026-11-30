@@ -1,4 +1,5 @@
 import { MythFactCards } from "./MythFactCards";
+import "./quizFrame.css";
 import { stationActionLabel, stationLayouts, continuationLabel } from "../services/stationLayout";
 import { stationFeedback } from "../services/stationFeedback";
 import createStationAttempt, { type StationAnswer } from "../services/stationAttempt.js";
@@ -162,15 +163,17 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
   const player = useRef<HTMLDivElement>(null);
   const moveFocus = useRef(false);
   useEffect(() => {
+    const body = player.current?.querySelector("[data-active-screen]");
+    const stage = body?.querySelector<HTMLElement>(".zqp-stage");
+    if (stage) stage.scrollTop = 0;
     if (!moveFocus.current) return;
     moveFocus.current = false;
-    const body = player.current?.querySelector("[data-active-screen]");
     const target = body?.querySelector<HTMLElement>(".zqp-answer-heading") || body?.querySelector<HTMLElement>("h3");
     if (target) {
       target.tabIndex = -1;
       target.focus();
     }
-  }, [attempt?.feedback, currentStationIdx, completed]);
+  }, [attempt?.feedback, currentStationIdx, completed, run]);
   const [, refreshAttempt] = React.useReducer((count: number) => count + 1, 0);
   const canAdvance = Boolean(attempt?.feedback || attempt?.complete);
   const stationResults = attempts.map(state => state.complete && state.feedback && state.allCorrect ? "solved" : "unsolved");
@@ -230,6 +233,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
   }, [currentStationIdx, currentStation, completed, run]);
 
   const handleReset = () => {
+    moveFocus.current = true;
     setRun(value => value + 1);
     setCurrentStationIdx(0);
     setCompleted(false);
@@ -495,8 +499,10 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
       return pairColorThemes[Math.max(0, idx) % pairColorThemes.length];
     };
     return (
-      <div className="zqp-screen-body" data-active-screen={sizing ? undefined : ""}>
-          <div className="zqp-stage flex-1 p-3 sm:p-4 flex flex-col relative">
+      <div className={`zqp-screen-body${completed ? " zqp-finished" : feedback ? " zqp-answered" : ""}`} data-active-screen={sizing ? undefined : ""}>
+          <div className="zqp-stage flex-1 p-3 sm:p-4 flex flex-col relative"
+            role="region" aria-label={completed ? "Quiz-Auswertung" : feedback ? "Rückmeldung zur Antwort" : "Quizfrage"}
+            tabIndex={!sizing && (completed || feedback) ? 0 : undefined}>
             {!completed && currentStation && (
               <div className="zqp-task flex flex-col gap-2.5 my-auto">
                 <div>
@@ -529,7 +535,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                         </div>
                         {currentStation.matchingPairs.map((pair, idx) => {
                           const isMatched = matchedIds.includes(pair.id);
-                          const isSelected = selectedThreat?.id === pair.id;
+                          const isSelected = !sizing && selectedThreat?.id === pair.id;
                           const theme = getPairTheme(pair.id);
 
                           return (
@@ -583,8 +589,8 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                         </div>
                         {shuffledSolutions.map((pair, idx) => {
                           const isMatched = matchedIds.includes(pair.id);
-                          const isSelected = selectedSolution?.id === pair.id;
-                          const isDragTarget = dragOverSolId === pair.id;
+                          const isSelected = !sizing && selectedSolution?.id === pair.id;
+                          const isDragTarget = !sizing && dragOverSolId === pair.id;
                           const theme = getPairTheme(pair.id);
 
                           return (
@@ -921,13 +927,13 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                     <div className="flex items-center justify-between text-[11px] text-[#6e6c70] bg-[#f2ede4] px-2.5 py-1 rounded-lg border border-[#e2ddd5]">
                       <span>Wählen Sie alle zutreffenden Antworten.</span>
                       <span className="font-bold text-[#1b5c53]">
-                        {checkedItemIds.length} gewählt
+                        {sizing ? 0 : checkedItemIds.length} gewählt
                       </span>
                     </div>
 
                     <div className="space-y-1.5">
                       {currentStation.checklistItems.map((item) => {
-                        const isChecked = checkedItemIds.includes(item.id);
+                        const isChecked = !sizing && checkedItemIds.includes(item.id);
                         return (
                           <label key={item.id}
                             className={`zqp-papercut-card p-2 flex items-center gap-2.5 cursor-pointer transition-all ${
@@ -1104,7 +1110,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
 
             {/* Completed Score & Evaluation View */}
             {completed && (
-              <div className="flex-1 flex flex-col items-center text-center p-2 sm:p-3">
+              <div className="zqp-result-view grow flex flex-col items-center text-center p-2 sm:p-3">
                 {(() => {
                   const solvedCount = stationResults.filter((v) => v === "solved").length;
                   const totalCount = quiz.stations.length;
@@ -1249,17 +1255,15 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
   }
 
   const measurements = useMemo(() => quiz.stations.map((station, index) =>
-    stationLayouts(station, catalogs[index]).map((layout, i) => {
-      const feedback = layout.answerKey !== undefined ? catalogs[index][layout.answerKey][layout.correct ? "right" : "wrong"] || null : null;
-      const item = station.mythFactItems?.[layout.mythIndex || 0];
+    stationLayouts(station).map((layout, i) => {
+      const mythIndex = layout.mythIndex ?? 0;
       return <React.Fragment key={i}>{renderBody({
-        currentStation: station, currentStationIdx: index, completed: false, canAdvance: Boolean(feedback),
-        feedback, mythIndex: layout.mythIndex || 0, mythFactChoice: item && feedback ? (feedback.correct ? item.isFact : !item.isFact) : null,
+        currentStation: station, currentStationIdx: index, completed: false, canAdvance: !Object.keys(catalogs[index]).length,
+        feedback: null, mythIndex, mythFactChoice: null,
         orderedList: station.orderingSteps || [], shuffledSolutions: station.matchingPairs || [],
-        matchedIds: layout.matchedExcept ? (station.matchingPairs || []).filter(p => p.id !== layout.matchedExcept).map(p => p.id) : [],
-        filledBlanks: Object.fromEntries((station.fillInBlanks || []).map(b => [b.id, b.id === layout.emptyBlank ? "" : layout.blankWord || ""])),
-        bucketAssignments: {}, branchingCurrentNodeId: layout.nodeId || station.branchingScenario?.rootNodeId,
-        depth: layout.depth || 1, more: Boolean(layout.more),
+        matchedIds: [], filledBlanks: {}, bucketAssignments: {},
+        branchingCurrentNodeId: layout.nodeId || station.branchingScenario?.rootNodeId, depth: layout.depth ?? 1,
+        more: station.type === "myth_fact" && mythIndex + 1 < (station.mythFactItems?.length ?? 0),
       }, true)}</React.Fragment>;
     })), [quiz, catalogs, activeThemeId]);
 
@@ -1546,7 +1550,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
         </div>
       </div>
 
-      {/* Main Responsive Quiz Viewport with STABLE HEIGHT & ZERO SCROLLBARS */}
+      {/* The question views set the frame height at the current preview width. */}
       <div className="flex justify-center items-start my-auto py-1 px-1 shrink-0">
         <div
           ref={player}

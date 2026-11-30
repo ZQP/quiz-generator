@@ -2,6 +2,7 @@ import quizRuntime from "./quizRuntime.js?raw";
 import attemptModule from "./stationAttempt.js?raw";
 import { stationFeedback } from "./stationFeedback";
 import mythStyles from "../components/mythFact.css?raw";
+import quizFrameStyles from "../components/quizFrame.css?raw";
 import { continuationLabel, stationActionLabel, stationLayouts } from "./stationLayout";
 import { QuizGenerationResult } from "../types";
 import { getThemeById, buildThemeCssVariablesString } from "./themeService";
@@ -22,7 +23,7 @@ export function compileQuizToBundle(quiz: QuizGenerationResult): CompiledBundle 
   const stations = quiz.stations || [];
   const catalogs = stations.map(st => stationFeedback(st, quiz.customLabels));
   const config = {
-    stations, catalogs, layouts: stations.map((st, i) => stationLayouts(st, catalogs[i])),
+    stations, catalogs, layouts: stations.map(stationLayouts),
     actionLabels, continuationLabels: stations.map(st => continuationLabel(st.type)),
     labels: quiz.customLabels || {}, result: quiz.resultScreen || {}, summary: quiz.summary || "",
   };
@@ -285,7 +286,7 @@ ${themeVarsCss}
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 
 #zqp-game-root .zqp-btn-secondary:hover {
@@ -299,10 +300,7 @@ ${mythStyles}
 @property --zqp-quiz-em { syntax: "<length>"; inherits: true; initial-value: 16px; }
 #zqp-game-root { --zqp-quiz-em: 1em; font-size: inherit; overflow-wrap: anywhere; }
 #zqp-game-root [hidden] { display: none !important; }
-#zqp-game-root .zqp-screen-stack, #zqp-game-root .zqp-measurements { display: grid; grid-template-columns: minmax(0,1fr); }
-#zqp-game-root .zqp-screen-stack > *, #zqp-game-root .zqp-measurements > * { grid-area: 1/1; min-width: 0; }
-#zqp-game-root .zqp-measurements { visibility: hidden; pointer-events: none; }
-#zqp-game-root .zqp-screen-body { display: flex; flex-direction: column; min-width: 0; }
+${quizFrameStyles}
 #zqp-game-root .zqp-content { margin-block: auto; min-width: 0; }
 #zqp-game-root .zqp-footer, #zqp-game-root .zqp-result-actions { justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
 #zqp-game-root .zqp-result-actions { margin-inline-start: auto; display: flex; justify-content: flex-end; }
@@ -315,7 +313,7 @@ ${mythStyles}
 #zqp-game-root .zqp-myth-hint { margin-bottom: .625rem; font-size: calc(var(--zqp-quiz-em) * .6875); }
 #zqp-game-root .zqp-result-advice { background: #edf7f4; border: 1px solid #bbd1cd; padding: .625rem; margin: 1rem; border-radius: .5rem; font-size: calc(var(--zqp-quiz-em) * .6875); color: #1b5c53; }
 #zqp-game-root .zqp-finished .zqp-footer > :not(.zqp-result-actions) { display: none; }
-#zqp-game-root .zqp-finished .zqp-content { display: flex; flex: 1; margin: 0; }
+#zqp-game-root .zqp-finished .zqp-content { display: flex; flex: 1 0 auto; margin: 0; }
 #zqp-game-root .zqp-result { display: flex; flex: 1; flex-direction: column; text-align: center; max-width: 32rem; margin: 0 auto; padding: .5rem; }
 #zqp-game-root .zqp-result h3 { color: #1b5c53; font-weight: bold; font-size: calc(var(--zqp-quiz-em) * 1); }
 #zqp-game-root .zqp-result > p { font-size: calc(var(--zqp-quiz-em) * .75); margin-bottom: .5rem; }
@@ -328,7 +326,6 @@ ${mythStyles}
 #zqp-game-root .zqp-stage :where(div, button, span, p) { min-width: 0; max-width: 100%; }
 #zqp-game-root .zqp-hint-banner { flex-wrap: wrap; }
 #zqp-game-root [data-zqp-drag] { touch-action: none; }
-@media print { #zqp-game-root .zqp-measurements { display: none; } }
 
 #zqp-game-root .zqp-answer-options { display: grid; gap: .45rem; margin-top: .5rem; }
 #zqp-game-root .zqp-answer-options label { display: flex; align-items: center; gap: .5rem; cursor: pointer; touch-action: manipulation; }
@@ -409,11 +406,11 @@ ${mythStyles}
   </header>
 
   <div class="zqp-screen-stack"><div class="zqp-measurements" inert aria-hidden="true"></div>
-  <div class="zqp-screen-body"><main id="zqp-game-stage" class="zqp-stage">
+  <div class="zqp-screen-body"><div id="zqp-game-stage" class="zqp-stage" role="region" aria-label="Quizfrage">
     <div id="zqp-station-content" class="zqp-content">
       <!-- Station-Inhalt wird dynamisch gerendert -->
     </div>
-  </main>
+  </div>
 
   <footer class="zqp-footer">
     <div id="zqp-footer-actions">

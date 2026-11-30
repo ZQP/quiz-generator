@@ -34,7 +34,9 @@ function mountQuiz(root) {
   var btnAction = root.querySelector("#zqp-btn-action");
   var progressFill = root.querySelector("#zqp-progress-fill");
   var content = root.querySelector("#zqp-station-content");
+  const stage = content.parentElement;
   function focusQuestionOrFeedback() {
+    stage.scrollTop = 0;
     const target = content.querySelector(".zqp-answer-heading") || content.querySelector("h3");
     if (target) { target.tabIndex = -1; target.focus(); }
   }
@@ -76,7 +78,11 @@ function mountQuiz(root) {
     matchedIds = view.matchedIds || [];
     bucketAssignments = view.buckets || {};
     mythIndex = view.mythIndex || 0;
-    const more = view.more ?? (!view.complete && (view.feedback || (st.type === "myth_fact" && mythIndex + 1 < st.mythFactItems?.length)));
+    const more = !view.complete && (view.feedback || (st.type === "myth_fact" && mythIndex + 1 < st.mythFactItems?.length));
+    screen.classList.toggle("zqp-answered", Boolean(view.feedback));
+    stage.setAttribute("aria-label", view.feedback ? "Rückmeldung zur Antwort" : "Quizfrage");
+    if (view.feedback) stage.tabIndex = 0;
+    else stage.removeAttribute("tabindex");
     btnAction.textContent = more ? config.continuationLabels[currentStation] : config.actionLabels[currentStation];
     btnAction.disabled = !canAdvance;
     if (!canAdvance) {
@@ -427,7 +433,10 @@ function mountQuiz(root) {
       html += '<li class="' + (solved ? "solved" : "unsolved") + '"><strong>' + (i + 1) + '</strong><span role="img" aria-label="' + (solved ? "Richtig" : "Nicht richtig") + '">' + (solved ? "✓" : "✕") + '</span><span>' + escapeText((st.title || "Station " + (i + 1)).replace(/^Station \d+:\s*/, "")) + '</span></li>';
     });
     content.innerHTML = html + '</ol></div>';
+    screen.classList.remove("zqp-answered");
     screen.classList.add("zqp-finished");
+    stage.setAttribute("aria-label", "Quiz-Auswertung");
+    stage.tabIndex = 0;
     resultActions.hidden = false;
   }
 
@@ -438,6 +447,7 @@ function mountQuiz(root) {
     attempts = stationsData.map((st, i) => createStationAttempt(st, config.catalogs[i]));
     if (btnAction) btnAction.style.display = "";
     renderStation(0);
+    focusQuestionOrFeedback();
   };
 
   // POINTER DRAG & DROP ENGINE
@@ -590,15 +600,10 @@ function mountQuiz(root) {
   stationsData.forEach((st, i) => {
     renderStation(i);
     for (const layout of config.layouts[i]) {
-      const feedback = layout.answerKey === undefined ? null : config.catalogs[i][layout.answerKey][layout.correct ? "right" : "wrong"];
-      const item = st.mythFactItems?.[layout.mythIndex || 0];
       view = {
-        ...attempts[i], feedback, more: Boolean(layout.more), mythIndex: layout.mythIndex || 0,
-        mythChoice: item && feedback ? (feedback.correct ? item.isFact : !item.isFact) : null,
+        ...attempts[i], mythIndex: layout.mythIndex || 0,
         nodeId: layout.nodeId || attempts[i].nodeId, depth: layout.depth || 1,
-        matchedIds: layout.matchedExcept ? st.matchingPairs.filter(p => p.id !== layout.matchedExcept).map(p => p.id) : [],
       };
-      filledBlanks = Object.fromEntries((st.fillInBlanks || []).map(b => [b.id, b.id === layout.emptyBlank ? "" : layout.blankWord || ""]));
       renderView(st);
       capture(screen);
     }

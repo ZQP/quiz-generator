@@ -14,6 +14,12 @@ Ein Windows-Desktop-Werkzeug zur KI-gestützten Erstellung barrierearmer HTML5-Q
   - JavaScript (barrierefreie Interaktionslogik)
 - **Bibliotheks-Statusanzeige**: Klare Kennzeichnung, ob für das Quiz Tailwind CSS und/oder Font Awesome auf der Webseite zugeschaltet werden müssen.
 
+## Neu in v0.4.3 (Die höchste Frage bestimmt den Quizrahmen)
+
+- Bei allen zehn Fragetypen bestimmt die höchste unbeantwortete Frage mit ihren Antwortmöglichkeiten die Rahmenhöhe. Kürzere Fragen stehen vertikal mittig. Der Rahmen passt sich an die verfügbare Breite und Schriftgröße an.
+- Lange Rückmeldungen und die Ergebnisübersicht lassen sich innerhalb desselben Rahmens scrollen, auch per Tastatur. Die Navigation bleibt erreichbar.
+- Die Korrektur gilt für die Editorvorschau, den HTML-Export und die CMS-Einbettung. Bereits veröffentlichte Quizze übernehmen sie durch erneuten Export.
+
 ## Neu in v0.4.2 (Direkte Rückmeldung bei allen zehn Fragetypen)
 
 - Alle zehn Fragetypen zeigen direkt nach der Abgabe, ob die Antwort richtig oder falsch war und warum die richtige Antwort stimmt. Bei einem Fehler erscheint zusätzlich die richtige Lösung. Anschließend geht es in beiden Fällen weiter. „Lösung anzeigen“ entfällt.

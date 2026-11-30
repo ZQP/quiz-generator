@@ -179,15 +179,6 @@ body {
   background-size: 8px 8px;
 }
 
-/* The hidden, inert station views and the active view share a single grid cell.
-   Its intrinsic size tracks wrapping, late web fonts and editor changes. */
-.zqp-screen-stack, .zqp-measurements {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-.zqp-screen-stack > *, .zqp-measurements > * { grid-area: 1 / 1; min-width: 0; }
-.zqp-measurements { visibility: hidden; pointer-events: none; }
-.zqp-screen-body { display: flex; flex-direction: column; min-width: 0; }
 .zqp-quiz { overflow-wrap: anywhere; container-type: inline-size; --zqp-quiz-em: 1em; }
 .zqp-quiz footer, .zqp-quiz footer > div { flex-wrap: wrap; max-width: 100%; }
 .zqp-quiz button, .zqp-quiz .inline-flex, .zqp-quiz .zqp-papercut-tag { max-width: 100%; }
@@ -223,10 +214,6 @@ body {
   .zqp-quiz [class~="sm:text-base"] { font-size: var(--zqp-quiz-em); }
   .zqp-quiz [class~="sm:text-lg"] { font-size: calc(var(--zqp-quiz-em) * 1.125); }
 }
-@media print {
-  .zqp-measurements { display: none; }
-}
-
 .zqp-quiz .zqp-primary-action {
   display: inline-flex; align-items: center; justify-content: center; gap: .25rem;
   padding: .375rem .75rem; border-radius: .5rem; background: var(--zqp-primary, #247a6d);
