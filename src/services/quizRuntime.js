@@ -1,5 +1,4 @@
 // Runs without a framework in standalone documents and CMS custom HTML blocks.
-(function () {
 function escapeText(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
@@ -12,28 +11,14 @@ function mountQuiz(root) {
   const resultActions = root.querySelector(".zqp-result-actions");
   var totalStations = stationsData.length;
   var currentStation = 0;
-  var stationResults = {}; // idx -> "solved" | "unsolved"
-  var canAdvance = false;
-  var suppressClick = false;
-  var customLabels = config.labels;
-  var resultScreenConfig = config.result;
-
-  // Station specific state
-  var selectedThreat = null;
-  var matchedIds = [];
-  var orderedSteps = [];
-  var bucketAssignments = {};
-  var filledBlanks = {};
-  var checkedItemIds = [];
-  var selectedChoiceIdx = null;
-  var selectedDilemmaId = null;
-  var branchingNodeId = null;
-  var branchingHistory = [];
-  var branchingCompleted = false;
+  let attempts = stationsData.map((st, i) => createStationAttempt(st, config.catalogs[i]));
+  let view, canAdvance, selectedThreat, selectedSolution, orderedSteps, filledBlanks, checkedItemIds;
+  let matchedIds, bucketAssignments, mythIndex;
+  const customLabels = config.labels;
+  const resultScreenConfig = config.result;
+  let suppressClick = false;
 
   // Drag state
-  var mythIndex = 0;
-  var mythAnswers = [];
   var activeBlank;
   var hoverTarget = null;
   var dragGhost = null;
@@ -46,96 +31,65 @@ function mountQuiz(root) {
     { border: "#f59e0b", bg: "#fffbeb", badgeBg: "#b45309", label: "Paar #5" }
   ];
 
-  var btnReveal = root.querySelector("#zqp-btn-reveal");
   var btnAction = root.querySelector("#zqp-btn-action");
   var progressFill = root.querySelector("#zqp-progress-fill");
   var content = root.querySelector("#zqp-station-content");
-  var drawer = root.querySelector("#zqp-drawer");
-  var drawerTitle = root.querySelector("#zqp-drawer-title");
-  var drawerBody = root.querySelector("#zqp-drawer-body");
-  var btnCloseDrawer = root.querySelector("#zqp-btn-close-drawer");
-  var btnDrawerNext = root.querySelector("#zqp-btn-drawer-next");
-
-  function closeDrawer() {
-    if (drawer) drawer.classList.remove("open");
+  function focusQuestionOrFeedback() {
+    const target = content.querySelector(".zqp-answer-heading") || content.querySelector("h3");
+    if (target) { target.tabIndex = -1; target.focus(); }
   }
 
-  function openDrawer(type, title, explanation, zqpInfo) {
-    if (!drawer) return;
-    drawer.className = "zqp-drawer open " +
-      (type === "correct" ? "zqp-drawer-correct" : type === "revealed" ? "zqp-drawer-revealed" : "zqp-drawer-incorrect");
-    if (drawerTitle) {
-      drawerTitle.textContent = (type === "correct" ? "✓ " : type === "revealed" ? "💡 " : "⚠️ ") + title;
-    }
-    if (drawerBody) {
-      drawerBody.innerHTML =
-        '<div class="zqp-drawer-card zqp-drawer-card-explanation">' +
-          '<strong style="color:#1b5c53; display:block; margin-bottom:0.25rem;">' + escapeText((customLabels.feedbackWhyLabel || 'Warum richtig / Warum falsch:')) + '</strong>' +
-          '<p style="margin:0;">' + escapeText((explanation || "")) + '</p>' +
-        '</div>' +
-        (zqpInfo ? (
-          '<div class="zqp-drawer-card zqp-drawer-card-zqp">' +
-            '<strong style="color:#1b5c53; display:block; margin-bottom:0.25rem;">' + escapeText((customLabels.feedbackKnowledgeLabel || 'ZQP-Praxiswissen:')) + '</strong>' +
-            '<p style="margin:0; color:#1b5c53;">' + escapeText(zqpInfo) + '</p>' +
-          '</div>'
-        ) : '');
-    }
+  function submit(answer) {
+    if (view !== attempts[currentStation] || !view.submit(answer)) return;
+    selectedThreat = selectedSolution = null;
+    renderView(stationsData[currentStation]);
+    focusQuestionOrFeedback();
   }
 
-  function markStationCompleted(mode, explanation, zqpInfo) {
-    canAdvance = true;
-    stationResults[currentStation] = mode;
-    var nextText = config.actionLabels[currentStation] + " ➔";
-    if (btnAction) {
-      btnAction.disabled = false;
-      btnAction.textContent = nextText;
-    }
-    if (btnDrawerNext) {
-      btnDrawerNext.disabled = false;
-      btnDrawerNext.textContent = nextText;
-    }
-    if (btnReveal) btnReveal.textContent = "💡 Erklärung anzeigen";
-    openDrawer(mode === "solved" ? "correct" : "revealed", mode === "solved" ? "Richtig gelöst!" : "Lösung aufgedeckt", explanation, zqpInfo);
+  function renderFeedback(feedback) {
+    const solution = feedback.solution.map(escapeText);
+    return '<div class="zqp-answer-feedback" role="status" aria-live="polite"><div class="zqp-answer-heading"><span aria-hidden="true" class="' +
+      (feedback.correct ? 'zqp-right">✓' : 'zqp-wrong">✕') + '</span> ' + escapeText(feedback.title) + '</div><div class="zqp-answer-detail">' +
+      (feedback.context ? '<p><strong>' + escapeText(feedback.context) + '</strong></p>' : '') +
+      (solution.length ? '<div class="zqp-answer-solution"><strong>' + escapeText(feedback.solutionLabel) + '</strong> ' +
+        (solution.length === 1 ? '<p>' + solution[0] + '</p>' : '<ul>' + solution.map(line => '<li>' + line + '</li>').join('') + '</ul>') + '</div>' : '') +
+      '<p class="zqp-answer-reason"><strong>' + escapeText(feedback.reasonLabel) + '</strong> ' + escapeText(feedback.reason) + '</p></div></div>';
   }
 
   function renderStation(idx) {
-    closeDrawer();
-    canAdvance = false;
-    selectedThreat = null;
-    matchedIds = [];
-    selectedChoiceIdx = null;
-    selectedDilemmaId = null;
-    checkedItemIds = [];
-    bucketAssignments = {};
-    filledBlanks = {};
-    branchingNodeId = null;
-    branchingHistory = [];
-    branchingCompleted = false;
-
-    var st = stationsData[idx];
+    const st = stationsData[idx];
     if (!st) return;
-
-    if (btnAction) {
-      btnAction.disabled = true;
-      btnAction.textContent = config.actionLabels[idx];
-    }
-    if (btnReveal) {
-      btnReveal.hidden = st.type === "myth_fact";
-      btnReveal.textContent = "💡 Lösung anzeigen";
-    }
-    if (progressFill) progressFill.style.width = (((idx + 1) / totalStations) * 100) + "%";
-
-    btnDrawerNext.disabled = true;
-    btnDrawerNext.textContent = config.actionLabels[idx];
-    mythIndex = 0;
-    mythAnswers = [];
+    currentStation = idx;
+    view = attempts[idx];
+    selectedThreat = selectedSolution = null;
+    checkedItemIds = [];
+    filledBlanks = Object.create(null);
     activeBlank = st.fillInBlanks?.[0]?.id;
-    if (st.orderingSteps) {
-      orderedSteps = st.orderingSteps.slice().sort(function(a, b) {
-        return (a.correctIndex % 2) - (b.correctIndex % 2);
-      });
+    orderedSteps = (st.orderingSteps || []).slice().sort((a, b) => a.correctIndex - b.correctIndex);
+    if (orderedSteps.length > 1) orderedSteps.push(orderedSteps.shift());
+    progressFill.style.width = ((idx + 1) / totalStations * 100) + "%";
+    renderView(st);
+  }
+
+  function renderView(st) {
+    canAdvance = Boolean(view.feedback || view.complete);
+    matchedIds = view.matchedIds || [];
+    bucketAssignments = view.buckets || {};
+    mythIndex = view.mythIndex || 0;
+    const more = view.more ?? (!view.complete && (view.feedback || (st.type === "myth_fact" && mythIndex + 1 < st.mythFactItems?.length)));
+    btnAction.textContent = more ? config.continuationLabels[currentStation] : config.actionLabels[currentStation];
+    btnAction.disabled = !canAdvance;
+    if (!canAdvance) {
+      if (st.type === "ordering") { btnAction.textContent = "Reihenfolge prüfen"; btnAction.disabled = !orderedSteps.length; }
+      if (st.type === "checklist") { btnAction.textContent = "Auswahl prüfen"; btnAction.disabled = !checkedItemIds.length && st.checklistItems.some(item => item.isCorrect); }
     }
-    renderContent(st);
+    if (view.feedback && st.type !== "myth_fact") {
+      content.innerHTML = '<h3 class="zqp-prompt-instruction">' + escapeText(st.promptOrInstruction) + '</h3>' + renderFeedback(view.feedback);
+    } else if (!view.feedback && view.complete) {
+      renderGeneric(st);
+    } else {
+      renderContent(st);
+    }
   }
 
   function renderContent(st) {
@@ -170,7 +124,7 @@ function mountQuiz(root) {
     var html = '<h3 class="zqp-prompt-instruction">' + escapeText(st.promptOrInstruction) + '</h3>' +
       '<div class="zqp-hint-banner">' +
         '<span>Kärtchen per Drag & Drop oder Klick verknüpfen:</span>' +
-        '<span class="zqp-hint-counter" id="zqp-match-counter">' + matchedIds.length + ' von ' + pairs.length + ' verzahnt</span>' +
+        '<span class="zqp-hint-counter" id="zqp-match-counter">' + matchedIds.length + ' von ' + pairs.length + ' bearbeitet</span>' +
       '</div>' +
       '<div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0.5rem;">' +
         '<div>' +
@@ -185,14 +139,14 @@ function mountQuiz(root) {
         ? 'background:' + theme.bg + '; border-color:' + theme.border + ';'
         : (isSelected ? 'background:#f2f8f6; border-color:#247a6d;' : '');
 
-      html += '<div class="zqp-papercut-card ' + (isMatched ? 'zqp-papercut-matched locked' : (isSelected ? 'zqp-papercut-selected' : '')) + '" ' +
-        'style="' + cardStyle + '" data-threat-id="' + escapeText(pair.id) + '" data-zqp-drag="matching">' +
+      html += '<button type="button" class="zqp-papercut-card ' + (isMatched ? 'zqp-papercut-matched locked' : (isSelected ? 'zqp-papercut-selected' : '')) + '" ' +
+        'style="' + cardStyle + '" data-action="ClickThreat" data-value="' + escapeText(pair.id) + '" data-threat-id="' + escapeText(pair.id) + '" data-zqp-drag="matching">' +
           '<div style="display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; margin-bottom:0.25rem;">' +
             '<span class="zqp-papercut-tag" style="background:#fef4e8; color:#451a03; border-color:#fed7aa;">Teil A-' + (pIdx + 1) + '</span>' +
-            (isMatched ? '<span class="zqp-papercut-tag" style="background:' + theme.badgeBg + '; color:#fff;">✓ ' + theme.label + '</span>' : '<span style="font-size:calc(var(--zqp-quiz-em) * 0.5625); color:#8e8578; font-family:monospace;">Ziehen 🖐️</span>') +
+            (isMatched ? '<span class="zqp-papercut-tag" style="background:' + theme.badgeBg + '; color:#fff;">' + theme.label + '</span>' : '<span style="font-size:calc(var(--zqp-quiz-em) * 0.5625); color:#8e8578; font-family:monospace;">Ziehen 🖐️</span>') +
           '</div>' +
           '<div style="font-size:calc(var(--zqp-quiz-em) * 0.75); font-weight:600; color:#3a352d; line-height:1.25;">' + escapeText(pair.threatOrTerm) + '</div>' +
-        '</div>';
+        '</button>';
     });
 
     html += '</div></div><div>' +
@@ -205,46 +159,33 @@ function mountQuiz(root) {
       var isMatched = matchedIds.indexOf(pair.id) !== -1;
       var pOrigIdx = pairs.findIndex(function(p) { return p.id === pair.id; });
       var theme = pairColorThemes[pOrigIdx % pairColorThemes.length];
-      var cardStyle = isMatched ? 'background:' + theme.bg + '; border-color:' + theme.border + ';' : '';
+      var cardStyle = isMatched ? 'background:' + theme.bg + '; border-color:' + theme.border + ';' : selectedSolution === pair.id ? 'border-color:#247a6d;' : '';
 
-      html += '<div class="zqp-papercut-card ' + (isMatched ? 'zqp-papercut-matched locked' : '') + '" ' +
+      html += '<button type="button" class="zqp-papercut-card ' + (isMatched ? 'zqp-papercut-matched locked' : '') + '" ' +
         'style="' + cardStyle + '" data-drop-solution-id="' + escapeText(pair.id) + '" data-action="ClickSolution" data-value="' + escapeText(pair.id) + '">' +
           '<div style="display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; margin-bottom:0.25rem;">' +
             '<span class="zqp-papercut-tag" style="background:#ecfdf5; color:#064e3b; border-color:#a7f3d0;">Teil B-' + (sIdx + 1) + '</span>' +
             '<span style="font-size:calc(var(--zqp-quiz-em) * 0.5625); color:#6e6c70;">Gegenstück</span>' +
           '</div>' +
           '<div style="font-size:calc(var(--zqp-quiz-em) * 0.75); font-weight:600; color:#3a352d; line-height:1.25;">' + escapeText(pair.solutionOrDef) + '</div>' +
-        '</div>';
+        '</button>';
     });
 
     html += '</div></div></div>';
     content.innerHTML = html;
   }
 
-  actions.zqpClickSolution = function(solId) {
-    if (canAdvance) return;
-    if (selectedThreat) {
-      checkMatch(selectedThreat.id, solId);
-    }
+  actions.zqpClickThreat = function(id) {
+    if (canAdvance || matchedIds.includes(id)) return;
+    if (selectedSolution) checkMatch(id, selectedSolution);
+    else { selectedThreat = {id}; renderMatching(stationsData[currentStation]); }
   };
-
-  function checkMatch(thId, solId) {
-    var st = stationsData[currentStation];
-    if (thId === solId) {
-      if (matchedIds.indexOf(solId) === -1) {
-        matchedIds.push(solId);
-      }
-      selectedThreat = null;
-      renderMatching(st);
-      if (matchedIds.length === st.matchingPairs.length) {
-        markStationCompleted("solved", st.solutionExplanation || "Alle Gefahren erfolgreich abgesichert!", st.zqpRationale);
-      }
-    } else {
-      selectedThreat = null;
-      renderMatching(st);
-      openDrawer("incorrect", "Nicht optimal", "Diese Schutzmaßnahme passt zu einer anderen Gefahrenstelle. Versuchen Sie eine andere Kombination.", st.zqpRationale);
-    }
-  }
+  actions.zqpClickSolution = function(id) {
+    if (canAdvance || matchedIds.includes(id)) return;
+    if (selectedThreat) checkMatch(selectedThreat.id, id);
+    else { selectedSolution = id; renderMatching(stationsData[currentStation]); }
+  };
+  function checkMatch(term, solution) { submit({term, solution}); }
 
   // 2. ORDERING RENDERER
   function renderOrdering(st) {
@@ -261,7 +202,7 @@ function mountQuiz(root) {
       '</div>';
     });
 
-    html += '</div><button type="button" class="zqp-btn-primary" data-action="CheckOrder">Reihenfolge prüfen</button>';
+    html += '</div>';
     content.innerHTML = html;
   }
 
@@ -271,69 +212,26 @@ function mountQuiz(root) {
       '<div style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0.625rem;">';
 
     st.comparisonScenarios.forEach(function(sc, idx) {
-      html += '<div class="zqp-papercut-card" data-action="SelectComparison" data-value="' + escapeText(idx) + '">' +
+      html += '<button type="button" class="zqp-papercut-card" data-action="SelectComparison" data-value="' + escapeText(idx) + '">' +
         '<span class="zqp-papercut-tag" style="background:#f1f5f9; margin-bottom:0.35rem;">' + escapeText((sc.badge || ('Szenario ' + sc.id))) + '</span>' +
         '<h4 style="font-size:calc(var(--zqp-quiz-em) * 0.8125); font-weight:700; color:#1b5c53; margin-bottom:0.25rem;">' + escapeText(sc.title) + '</h4>' +
         '<p style="font-size:calc(var(--zqp-quiz-em) * 0.6875); color:#555; line-height:1.35;">' + escapeText(sc.description) + '</p>' +
-      '</div>';
+      '</button>';
     });
 
     html += '</div>';
     content.innerHTML = html;
   }
 
-  actions.zqpSelectComparison = function(cIdx) {
-    var st = stationsData[currentStation];
-    var sc = st.comparisonScenarios[cIdx];
-    if (sc.isCorrect) {
-      markStationCompleted("solved", sc.explanation, st.zqpRationale);
-    } else {
-      openDrawer("incorrect", "Erhöhtes Sturzrisiko", sc.explanation, st.zqpRationale);
-    }
-  };
+  actions.zqpSelectComparison = submit;
 
   // 4. SINGLE CHOICE RENDERER
   function renderSingleChoice(st) {
-    var html = '<h3 class="zqp-prompt-instruction">' + escapeText(st.promptOrInstruction) + '</h3>' +
-      '<div style="display:flex; flex-direction:column; gap:0.45rem;">';
-
-    st.options.forEach(function(opt, idx) {
-      var letters = ["A", "B", "C", "D"];
-      var isSel = selectedChoiceIdx === idx;
-      html += '<div class="zqp-papercut-card ' + (isSel ? 'zqp-papercut-selected' : '') + '" data-action="SelectOption" data-value="' + escapeText(idx) + '">' +
-        '<div style="display:flex; align-items:center; gap:0.5rem;">' +
-          '<span style="width:1.35rem; height:1.35rem; border-radius:9999px; border:1px solid ' + (isSel ? '#247a6d' : '#bbd1cd') + '; background:' + (isSel ? '#247a6d' : '#ffffff') + '; color:' + (isSel ? '#ffffff' : '#6e6c70') + '; font-weight:700; font-size:calc(var(--zqp-quiz-em) * 0.6875); display:flex; align-items:center; justify-content:center;">' + letters[idx] + '</span>' +
-          '<span style="font-size:calc(var(--zqp-quiz-em) * 0.75); font-weight:600; color:#3a352d; flex:1;">' + escapeText(opt.text) + '</span>' +
-        '</div>' +
-      '</div>';
-    });
-
-    html += '</div>' +
-      '<div style="margin-top:0.75rem; display:flex; justify-content:flex-end;">' +
-        '<button type="button" class="zqp-btn-primary" data-action="CheckOption">' +
-          'Antwort prüfen' +
-        '</button>' +
-      '</div>';
-    content.innerHTML = html;
+    content.innerHTML = '<h3 class="zqp-prompt-instruction">' + escapeText(st.promptOrInstruction) + '</h3><div class="zqp-answer-options">' +
+      st.options.map((opt, i) => '<label class="zqp-papercut-card"><input type="radio" data-option-index="' + i +
+        '"><span>' + escapeText(opt.text) + '</span></label>').join('') + '</div>';
   }
-
-  actions.zqpSelectOption = function(idx) {
-    if (canAdvance) return;
-    selectedChoiceIdx = idx;
-    var st = stationsData[currentStation];
-    renderSingleChoice(st);
-  };
-
-  actions.zqpCheckOption = function() {
-    if (selectedChoiceIdx === null) return;
-    var st = stationsData[currentStation];
-    var opt = st.options[selectedChoiceIdx];
-    if (opt.isCorrect) {
-      markStationCompleted("solved", opt.explanation, st.zqpRationale);
-    } else {
-      openDrawer("incorrect", "Nicht ganz richtig", opt.explanation, st.zqpRationale);
-    }
-  };
+  actions.zqpSelectOption = submit;
 
   // 4b. DILEMMA RENDERER
   function renderDilemma(st) {
@@ -342,10 +240,9 @@ function mountQuiz(root) {
       '<div style="display:flex; flex-direction:column; gap:0.45rem;">';
 
     (st.dilemmaReactions || []).forEach(function(reaction) {
-      var isSel = selectedDilemmaId === reaction.id;
-      html += '<div class="zqp-papercut-card ' + (isSel ? 'zqp-papercut-selected' : '') + (canAdvance ? ' locked' : '') + '" data-action="SelectDilemma" data-value="' + escapeText(reaction.id) + '">' +
+            html += '<button type="button" class="zqp-papercut-card " data-action="SelectDilemma" data-value="' + escapeText(reaction.id) + '">' +
         '<div style="display:flex; align-items:flex-start; gap:0.5rem;">' +
-          '<span style="width:1.25rem; height:1.25rem; border-radius:9999px; border:2px solid #247a6d; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:calc(var(--zqp-quiz-em) * 0.625); color:#1b5c53; flex-shrink:0; margin-top:0.1rem;">' + (isSel ? '✓' : '') + '</span>' +
+          '<span style="width:1.25rem; height:1.25rem; border-radius:9999px; border:2px solid #247a6d; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:calc(var(--zqp-quiz-em) * 0.625); color:#1b5c53; flex-shrink:0; margin-top:0.1rem;"></span>' +
           '<span style="font-size:calc(var(--zqp-quiz-em) * 0.75); font-weight:600; color:#3a352d; line-height:1.4; flex:1;">' + escapeText(reaction.text) + '</span>' +
         '</div>' +
       '</div>';
@@ -355,33 +252,16 @@ function mountQuiz(root) {
     content.innerHTML = html;
   }
 
-  actions.zqpSelectDilemma = function(id) {
-    if (canAdvance) return;
-    selectedDilemmaId = id;
-    var st = stationsData[currentStation];
-    renderDilemma(st);
-    var reaction = (st.dilemmaReactions || []).find(function(r) { return r.id === id; });
-    if (!reaction) return;
-
-    if (reaction.isOptimal) {
-      markStationCompleted("solved", reaction.consequence + " • " + reaction.zqpAdvice, st.zqpRationale || st.solutionExplanation);
-    } else {
-      openDrawer("incorrect", "Problematische Reaktion für den Pflegealltag", reaction.consequence + " • " + reaction.zqpAdvice, st.solutionExplanation || "Versuchen Sie, die Selbstbestimmung der Person mit dezenten Hilfen zu wahren.");
-    }
-  };
+  actions.zqpSelectDilemma = submit;
 
   function renderMythFact(st) {
     const items = st.mythFactItems || [];
     const item = items[mythIndex];
-    const answer = mythAnswers[mythIndex];
+    const answer = view.mythChoice;
     const answered = typeof answer === "boolean";
-    btnReveal.hidden = true;
-    btnAction.disabled = Boolean(item) && !answered;
-    btnAction.textContent = mythIndex + 1 < items.length ? "Nächste Aussage" : config.actionLabels[currentStation];
     let html = '<h3 class="zqp-prompt-instruction">' + escapeText(st.promptOrInstruction) + '</h3>';
     if (!item) {
       content.innerHTML = html + '<p>Für diese Station ist keine Aussage hinterlegt.</p>';
-      canAdvance = true;
       return;
     }
     if (st.mythHint) html += '<p class="zqp-myth-hint">' + escapeText(st.mythHint) + '</p>';
@@ -391,44 +271,12 @@ function mountQuiz(root) {
       html += '<button type="button" class="zqp-papercut-card zqp-myth-choice' + (answer === fact ? ' zqp-papercut-selected' : '') + '" data-action="SelectMyth" data-drop-myth-target="' + side + '" aria-pressed="' + (answer === fact) + '"' + (answered ? ' disabled' : '') + '><span aria-hidden="true">' + (fact ? "✓" : "✕") + '</span><strong>' + escapeText(fact ? st.factLabel || "Fakt" : st.mythLabel || "Mythos") + '</strong></button>';
     }
     html += '</div>';
-    if (answered) {
-      const correct = answer === item.isFact;
-      const label = correct ? st.mythCorrectLabel || "Gut erkannt" : st.mythIncorrectLabel || "Leider nicht richtig";
-      html += '<div class="zqp-myth-feedback" role="status"><div><span aria-hidden="true">' + (correct ? "✓" : "✕") + '</span> ' + escapeText(label) + '</div>' + (item.feedbackText ? '<p>' + escapeText(item.feedbackText) + '</p>' : '') + '</div>';
-    }
+    if (view.feedback) html += renderFeedback(view.feedback);
     content.innerHTML = html;
   }
 
-  actions.zqpSelectMyth = function(choice) {
-    const st = stationsData[currentStation];
-    const items = st.mythFactItems || [];
-    if (!items[mythIndex] || mythIndex !== mythAnswers.length) return;
-    mythAnswers.push(choice);
-    if (mythAnswers.length === items.length) {
-      stationResults[currentStation] = items.every((it, i) => it.isFact === mythAnswers[i]) ? "solved" : "unsolved";
-      canAdvance = true;
-    }
-    renderMythFact(st);
-  };
-
-  actions.zqpAssignBucket = function(itemId, bucket) {
-    if (canAdvance) return;
-    bucketAssignments[itemId] = bucket;
-    var st = stationsData[currentStation];
-    var items = st.bucketSortItems || [];
-    var assignedCount = Object.keys(bucketAssignments).length;
-    if (assignedCount === items.length) {
-      var allCorrect = items.every(function(it) {
-        return bucketAssignments[it.id] === it.targetBucket;
-      });
-      if (allCorrect) {
-        markStationCompleted("solved", st.solutionExplanation || "Sie haben alle Verhaltensweisen treffsicher zugeordnet.", st.zqpRationale);
-      } else {
-        openDrawer("incorrect", "Nicht ganz richtig", st.solutionExplanation || "Einige Zuordnungen waren nicht optimal.", st.zqpRationale);
-      }
-    }
-    renderBucketSort(st);
-  };
+  actions.zqpSelectMyth = submit;
+  actions.zqpAssignBucket = (item, bucket) => submit({ item, bucket });
 
   // 6. BUCKET SORT RENDERER
   function renderBucketSort(st) {
@@ -465,74 +313,31 @@ function mountQuiz(root) {
     html += '</div>';
     content.innerHTML = html;
 
-    var doContainer = content.querySelector("#zqp-bucket-do-items");
-    var dontContainer = content.querySelector("#zqp-bucket-dont-items");
-    items.forEach(function(it) {
-      var assigned = bucketAssignments[it.id];
-      if (assigned === "do" && doContainer) {
-        var el = document.createElement("div");
-        el.className = "zqp-papercut-card";
-        el.style.fontSize = "0.6875rem";
-        el.style.padding = "0.25rem 0.4rem";
-        el.textContent = "✓ " + it.text;
-        doContainer.appendChild(el);
-      } else if (assigned === "dont" && dontContainer) {
-        var el = document.createElement("div");
-        el.className = "zqp-papercut-card";
-        el.style.fontSize = "0.6875rem";
-        el.style.padding = "0.25rem 0.4rem";
-        el.textContent = "✕ " + it.text;
-        dontContainer.appendChild(el);
-      }
-    });
+    for (const side of ["do", "dont"]) {
+      const count = Object.values(bucketAssignments).filter(value => value === side).length;
+      content.querySelector("#zqp-bucket-" + side + "-items").textContent = count + " zugeordnet";
+    }
+    content.querySelectorAll('[data-action="AssignBucket"]').forEach(btn => { btn.disabled = Object.hasOwn(bucketAssignments, btn.dataset.value); });
   }
 
   // 7. CHECKLIST RENDERER
   function renderChecklist(st) {
-    var items = st.checklistItems || [];
-    var html = '<h3 class="zqp-prompt-instruction">' + escapeText(st.promptOrInstruction) + '</h3>' +
-      '<div style="display:flex; flex-direction:column; gap:0.45rem;">';
-
-    items.forEach(function(item) {
-      var checked = checkedItemIds.indexOf(item.id) !== -1;
-      html += '<div class="zqp-papercut-card ' + (checked ? 'zqp-papercut-selected' : '') + '" data-action="ToggleCheck" data-value="' + escapeText(item.id) + '">' +
-        '<div style="display:flex; align-items:center; gap:0.5rem;">' +
-          '<span style="width:1.25rem; height:1.25rem; border-radius:0.25rem; border:1.5px solid ' + (checked ? '#247a6d' : '#bbd1cd') + '; background:' + (checked ? '#247a6d' : '#ffffff') + '; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:calc(var(--zqp-quiz-em) * 0.6875);">' + (checked ? '✓' : '') + '</span>' +
-          '<span style="font-size:calc(var(--zqp-quiz-em) * 0.75); font-weight:600; color:#3a352d; flex:1;">' + escapeText(item.text) + '</span>' +
-        '</div>' +
-      '</div>';
-    });
-
-    html += '</div>' +
-      '<div style="margin-top:0.75rem; display:flex; justify-content:flex-end;">' +
-        '<button type="button" class="zqp-btn-primary" data-action="CheckChecklist">' +
-          'Auswahl prüfen' +
-        '</button>' +
-      '</div>';
-    content.innerHTML = html;
+    content.innerHTML = '<h3 class="zqp-prompt-instruction">' + escapeText(st.promptOrInstruction) +
+      '</h3><div class="zqp-hint-banner">Wählen Sie alle zutreffenden Antworten.</div><div class="zqp-answer-options">' +
+      st.checklistItems.map(item => '<label class="zqp-papercut-card"><input type="checkbox" data-check-id="' + escapeText(item.id) +
+        '"' + (checkedItemIds.includes(item.id) ? ' checked' : '') + '><span>' + escapeText(item.text) + '</span></label>').join('') + '</div>';
   }
-
-  actions.zqpToggleCheck = function(id) {
+  screen.addEventListener("change", event => {
+    const input = event.target;
     if (canAdvance) return;
-    var idx = checkedItemIds.indexOf(id);
-    if (idx === -1) checkedItemIds.push(id);
-    else checkedItemIds.splice(idx, 1);
-    var st = stationsData[currentStation];
-    renderChecklist(st);
-  };
-
-  actions.zqpCheckChecklist = function() {
-    var st = stationsData[currentStation];
-    var allCorrect = (st.checklistItems || []).every(function(it) {
-      var isChecked = checkedItemIds.indexOf(it.id) !== -1;
-      return it.isCorrect === isChecked;
-    });
-    if (allCorrect) {
-      markStationCompleted("solved", st.solutionExplanation || "Alle zutreffenden Punkte korrekt identifiziert!", st.zqpRationale);
-    } else {
-      openDrawer("incorrect", "Noch nicht vollständig", "Einige ausgewählte Maßnahmen sind nicht optimal oder wichtige Punkte fehlen noch.", st.zqpRationale);
-    }
-  };
+    if (input.matches("input[data-option-index]")) { submit(Number(input.dataset.optionIndex)); return; }
+    if (!input.matches("input[data-check-id]")) return;
+    const id = input.dataset.checkId;
+    checkedItemIds = checkedItemIds.filter(value => value !== id);
+    if (input.checked) checkedItemIds.push(id);
+    input.closest("label").classList.toggle("zqp-papercut-selected", input.checked);
+    btnAction.disabled = !checkedItemIds.length && stationsData[currentStation].checklistItems.some(item => item.isCorrect);
+  });
 
   // 8. FILL IN THE BLANKS RENDERER
   function renderFillInBlank(st) {
@@ -547,160 +352,41 @@ function mountQuiz(root) {
       '<div class="zqp-hint-banner"><span>Wortbausteine:</span></div>' +
       '<div style="display:flex; flex-wrap:wrap; gap:0.35rem;">';
 
-    (st.fillInBlanks || []).forEach(function(b) {
-      (b.options || []).forEach(function(opt) {
-        html += '<button type="button" class="zqp-papercut-card" data-action="Word" data-zqp-drag="fill_in_the_blank" data-word="' + escapeText(opt) + '">' +
-          '<span style="font-size:calc(var(--zqp-quiz-em) * 0.75); font-weight:700; color:#1b5c53;">' + escapeText(opt) + '</span>' +
-        '</button>';
-      });
-    });
-
-    html += '</div><button type="button" class="zqp-btn-primary" data-action="CheckFill">Lösung prüfen</button>';
+    const options = new Set(st.fillInBlanks.flatMap(b => b.options || []));
+    for (const word of options) {
+      html += '<button type="button" class="zqp-papercut-card" data-action="Word" data-zqp-drag="fill_in_the_blank" data-word="' +
+        escapeText(word) + '">' + escapeText(word) + '</button>';
+    }
+    html += '</div>';
     content.innerHTML = html;
   }
 
   // 8b. BRANCHING SCENARIO RENDERER
   function renderBranchingScenario(st) {
-    var scenario = st.branchingScenario;
-    if (!scenario || !scenario.nodes) {
-      renderGeneric(st);
-      return;
-    }
-
-    var nodes = scenario.nodes;
-    var currentNodeId = branchingNodeId || scenario.rootNodeId || Object.keys(nodes)[0];
-    var currentNode = nodes[currentNodeId];
-    if (!currentNode) {
-      renderGeneric(st);
-      return;
-    }
-
-    var lastHistory = branchingHistory.length > 0 ? branchingHistory[branchingHistory.length - 1] : null;
-    var stepCount = branchingHistory.length + 1;
-    var totalSteps = scenario.depthMode === "deep_3_steps" ? 3 : 2;
-
-    var html = '<h3 class="zqp-prompt-instruction">' + escapeText((st.promptOrInstruction || "Fallbeispiel: Entscheiden Sie über das weitere Vorgehen")) + '</h3>' +
-      '<div style="display:flex; flex-direction:column; gap:0.6rem;">';
-
-    // Breadcrumbs / Phase
-    html += '<div style="display:flex; align-items:center; gap:0.4rem; font-size:calc(var(--zqp-quiz-em) * 0.6875); font-weight:600; color:#1b5c53; padding-bottom:0.25rem; border-bottom:1px solid #e2ddd5;">' +
-      '<span class="zqp-papercut-tag" style="background:#e3eeec; color:#1b5c53; border-color:#bbd1cd;">' + escapeText((currentNode.sceneTitle || ('Szene ' + stepCount))) + '</span>' +
-      '<span style="color:#6e6c70; font-size:calc(var(--zqp-quiz-em) * 0.625);">(Schritt ' + stepCount + ' von ' + totalSteps + ')</span>' +
-    '</div>';
-
-    // Consequence banner of previous step
-    if (lastHistory && !branchingCompleted) {
-      var isOpt = lastHistory.isOptimal;
-      html += '<div style="padding:0.5rem 0.625rem; border-radius:0.5rem; font-size:calc(var(--zqp-quiz-em) * 0.75); border:1px solid ' + (isOpt ? '#86efac; background:#f0fdf4; color:#14532d;' : '#fcd34d; background:#fffbeb; color:#78350f;') + '">' +
-        '<div style="display:flex; justify-content:space-between; flex-wrap:wrap; font-size:calc(var(--zqp-quiz-em) * 0.625); font-weight:700; text-transform:uppercase; margin-bottom:0.2rem;">' +
-          '<span>' + (isOpt ? '🌿 Deeskalierende Reaktion' : '⚡ Zugespitzte Reaktion') + '</span>' +
-          '<span style="opacity:0.8;">Konsequenz</span>' +
-        '</div>' +
-        '<p style="margin:0 0 0.25rem 0; font-weight:500; line-height:1.4;">' + escapeText((lastHistory.consequenceText || '')) + '</p>' +
-        (lastHistory.zqpAdvice ? '<p style="margin:0; font-size:calc(var(--zqp-quiz-em) * 0.625); opacity:0.9; border-top:1px solid rgba(0,0,0,0.08); padding-top:0.2rem;">💡 <strong>ZQP-Tipp:</strong> ' + escapeText(lastHistory.zqpAdvice) + '</p>' : '') +
-      '</div>';
-    }
-
-    if (!branchingCompleted) {
-      // Current situation
-      html += '<div style="background:#f3f8f7; border-left:4px solid #247a6d; padding:0.625rem 0.75rem; border-radius:0 0.5rem 0.5rem 0;">' +
-        '<p style="margin:0; font-size:calc(var(--zqp-quiz-em) * 0.75); color:#3a352d; line-height:1.5; font-weight:500;">' + escapeText(currentNode.situationDescription) + '</p>' +
-      '</div>';
-
-      // Choices
-      html += '<div style="display:flex; flex-direction:column; gap:0.4rem; padding-top:0.25rem;">' +
-        '<p style="margin:0; font-size:calc(var(--zqp-quiz-em) * 0.6875); font-weight:700; color:#1b5c53; text-transform:uppercase; letter-spacing:0.025em;">Wie reagieren Sie in dieser Situation?</p>' +
-        '<div style="display:flex; flex-direction:column; gap:0.35rem;">';
-
-      var letters = ["A", "B", "C", "D"];
-      (currentNode.choices || []).forEach(function(choice, cIdx) {
-        var letter = letters[cIdx] || (cIdx + 1);
-        html += '<button type="button" class="zqp-papercut-card ' + (canAdvance ? 'locked' : '') + '" style="text-align:left; padding:0.5rem 0.625rem; display:flex; align-items:flex-start; gap:0.5rem; cursor:pointer;" data-action="SelectBranchingChoice" data-value="' + escapeText(cIdx) + '">' +
-          '<span style="width:1.25rem; height:1.25rem; border-radius:9999px; background:#e3eeec; border:1px solid #bbd1cd; color:#1b5c53; font-weight:700; font-size:calc(var(--zqp-quiz-em) * 0.6875); display:flex; align-items:center; justify-content:center; flex-shrink:0; margin-top:0.05rem;">' + letter + '</span>' +
-          '<span style="font-size:calc(var(--zqp-quiz-em) * 0.75); font-weight:600; color:#3a352d; line-height:1.4; flex:1;">' + escapeText(choice.text) + '</span>' +
-        '</button>';
-      });
-
-      html += '</div></div>';
-    } else {
-      // Completed state
-      html += '<div class="zqp-papercut-card" style="padding:0.875rem; border:2px solid #247a6d; background:#f3f8f7; border-radius:0.75rem;">' +
-        '<div style="display:flex; align-items:center; gap:0.5rem; color:#1b5c53; margin-bottom:0.5rem;">' +
-          '<span style="width:1.5rem; height:1.5rem; border-radius:9999px; background:#247a6d; color:#ffffff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:calc(var(--zqp-quiz-em) * 0.75);">✓</span>' +
-          '<strong style="font-size:calc(var(--zqp-quiz-em) * 0.75);">Fallbeispiel durchgespielt • ZQP-Fachbegründung</strong>' +
-        '</div>' +
-        '<p style="margin:0 0 0.75rem 0; font-size:calc(var(--zqp-quiz-em) * 0.75); color:#3a352d; line-height:1.5;">' +
-          (scenario.zqpSummaryAdvice || st.zqpRationale || "Personenzentrierte Deeskalation schenkt Betroffenen und Pflegenden Sicherheit.") +
-        '</p>' +
-        '<div style="display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; border-top:1px solid #bbd1cd; padding-top:0.5rem;">' +
-          '<button type="button" class="zqp-btn-secondary" data-action="ResetBranching" style="font-size:calc(var(--zqp-quiz-em) * 0.6875); padding:0.35rem 0.65rem;">' +
-            '🔄 Anderen Handlungsweg ausprobieren' +
-          '</button>' +
-          '<span style="font-size:calc(var(--zqp-quiz-em) * 0.6875); color:#247a6d; font-weight:700;">Gelöst ✓</span>' +
-        '</div>' +
-      '</div>';
-    }
-
-    html += '</div>';
-    content.innerHTML = html;
+    const node = st.branchingScenario.nodes[view.nodeId];
+    if (!node) return renderGeneric(st);
+    content.innerHTML = '<h3 class="zqp-prompt-instruction">' + escapeText(st.promptOrInstruction) +
+      '</h3><div class="zqp-hint-banner">Schritt ' + view.depth + ' · ' + escapeText(node.sceneTitle) +
+      '</div><div class="zqp-papercut-card">' + escapeText(node.situationDescription) + '</div><div class="zqp-answer-options">' +
+      node.choices.map((choice, i) => '<button type="button" class="zqp-papercut-card" data-action="SelectBranchingChoice" data-value="' +
+        i + '">' + String.fromCharCode(65 + i) + ' · ' + escapeText(choice.text) + '</button>').join('') + '</div>';
   }
-
-  actions.zqpSelectBranchingChoice = function(cIdx) {
-    if (canAdvance || branchingCompleted) return;
-    var st = stationsData[currentStation];
-    if (!st || !st.branchingScenario) return;
-    var scenario = st.branchingScenario;
-    var currentNodeId = branchingNodeId || scenario.rootNodeId || Object.keys(scenario.nodes)[0];
-    var currentNode = scenario.nodes[currentNodeId];
-    if (!currentNode || !currentNode.choices || !currentNode.choices[cIdx]) return;
-
-    var choice = currentNode.choices[cIdx];
-    branchingHistory.push({
-      nodeId: currentNodeId,
-      choiceId: choice.id,
-      choiceText: choice.text,
-      consequenceText: choice.consequenceText,
-      isOptimal: choice.isOptimal,
-      zqpAdvice: choice.zqpAdvice
-    });
-
-    if (choice.nextStepId && scenario.nodes[choice.nextStepId]) {
-      branchingNodeId = choice.nextStepId;
-      renderBranchingScenario(st);
-    } else {
-      branchingCompleted = true;
-      markStationCompleted("solved", choice.consequenceText + (choice.zqpAdvice ? " • " + choice.zqpAdvice : ""), scenario.zqpSummaryAdvice || st.zqpRationale);
-      renderBranchingScenario(st);
-    }
+  actions.zqpSelectBranchingChoice = i => {
+    const choice = stationsData[currentStation].branchingScenario.nodes[view.nodeId]?.choices[i];
+    if (choice) submit(choice.id);
   };
-
-  actions.zqpResetBranching = function() {
-    var st = stationsData[currentStation];
-    if (!st || !st.branchingScenario) return;
-    branchingNodeId = st.branchingScenario.rootNodeId || Object.keys(st.branchingScenario.nodes)[0];
-    branchingHistory = [];
-    branchingCompleted = false;
-    closeDrawer();
-    renderBranchingScenario(st);
-  };
-
   function renderGeneric(st) {
-    content.innerHTML = '<h3 class="zqp-prompt-instruction">' + escapeText(st.promptOrInstruction) + '</h3>' +
-      '<div class="zqp-papercut-card" style="padding:1rem; text-align:center;">' +
-        '<p style="font-size:calc(var(--zqp-quiz-em) * 0.8125); color:#6e6c70; margin-bottom:0.5rem;">Klicken Sie auf Lösung anzeigen, um diese Station zu begutachten.</p>' +
-      '</div>';
+    content.innerHTML = '<h3 class="zqp-prompt-instruction">' + escapeText(st.promptOrInstruction) + '</h3><p>Für diese Station sind keine Antworten hinterlegt.</p>';
   }
 
   // 9. END SUMMARY SCREEN
   function renderEndSummary() {
-    closeDrawer();
     if (progressFill) progressFill.style.width = "100%";
-    if (btnReveal) btnReveal.style.display = "none";
     if (btnAction) btnAction.style.display = "none";
 
     var solvedCount = 0;
     for (var i = 0; i < totalStations; i++) {
-      if (stationResults[i] === "solved") solvedCount++;
+      if (attempts[i].complete && attempts[i].feedback && attempts[i].allCorrect) solvedCount++;
     }
 
     var percentage = totalStations > 0 ? Math.round((solvedCount / totalStations) * 100) : 0;
@@ -737,7 +423,7 @@ function mountQuiz(root) {
     if (advice && advice !== subtext) html += '<p class="zqp-result-advice">' + escapeText(advice) + '</p>';
     html += '<ol aria-label="' + escapeText(resultScreenConfig.scoreLabel || "Ergebnis") + '">';
     stationsData.forEach((st, i) => {
-      const solved = stationResults[i] === "solved";
+      const solved = attempts[i].complete && attempts[i].feedback && attempts[i].allCorrect;
       html += '<li class="' + (solved ? "solved" : "unsolved") + '"><strong>' + (i + 1) + '</strong><span role="img" aria-label="' + (solved ? "Richtig" : "Nicht richtig") + '">' + (solved ? "✓" : "✕") + '</span><span>' + escapeText((st.title || "Station " + (i + 1)).replace(/^Station \d+:\s*/, "")) + '</span></li>';
     });
     content.innerHTML = html + '</ol></div>';
@@ -749,8 +435,7 @@ function mountQuiz(root) {
     resultActions.hidden = true;
     screen.classList.remove("zqp-finished");
     currentStation = 0;
-    stationResults = {};
-    if (btnReveal) btnReveal.style.display = "";
+    attempts = stationsData.map((st, i) => createStationAttempt(st, config.catalogs[i]));
     if (btnAction) btnAction.style.display = "";
     renderStation(0);
   };
@@ -758,7 +443,7 @@ function mountQuiz(root) {
   // POINTER DRAG & DROP ENGINE
   actions.zqpStartDrag = function(e, type, id, label) {
     hoverTarget = null;
-    if (e.button !== 0 || canAdvance || (type === "myth_fact" && mythAnswers.length > mythIndex)) return;
+    if (e.button !== 0 || canAdvance) return;
 
     var startX = e.clientX;
     var startY = e.clientY;
@@ -826,16 +511,6 @@ function mountQuiz(root) {
         } else if (type === "bucket_sort" && hoverTarget) {
           actions.zqpAssignBucket(id, hoverTarget);
         }
-      } else {
-        // Simple click fallback
-        if (type === "matching") {
-          var st = stationsData[currentStation];
-          var threat = (st.matchingPairs || []).find(function(p) { return p.id === id; });
-          if (threat) {
-            selectedThreat = threat;
-            renderMatching(st);
-          }
-        }
       }
       hoverTarget = null;
     }
@@ -844,58 +519,20 @@ function mountQuiz(root) {
     window.addEventListener("pointerup", onPointerUp);
   };
 
-  // BUTTON HANDLERS
-  if (btnReveal) {
-    btnReveal.onclick = function() {
-      var st = stationsData[currentStation];
-      if (!st || st.type === "myth_fact") return;
-      if (st.type === "dilemma" && st.dilemmaReactions) {
-        var opt = st.dilemmaReactions.find(function(r) { return r.isOptimal; });
-        if (opt) selectedDilemmaId = opt.id;
-        renderDilemma(st);
-      } else if (st.type === "single_choice" && st.options) {
-        var cIdx = st.options.findIndex(function(o) { return o.isCorrect; });
-        if (cIdx !== -1) selectedChoiceIdx = cIdx;
-        renderSingleChoice(st);
-      } else if (st.type === "checklist" && st.checklistItems) {
-        checkedItemIds = st.checklistItems.filter(function(i) { return i.isCorrect; }).map(function(i) { return i.id; });
-        renderChecklist(st);
-      } else if (st.type === "branching_scenario" && st.branchingScenario) {
-        branchingCompleted = true;
-        renderBranchingScenario(st);
-      }
-      markStationCompleted("unsolved", st.solutionExplanation || "Lösung für die Station", st.zqpRationale);
-    };
-  }
-
-  if (btnAction) {
-    btnAction.onclick = function() {
-      const st = stationsData[currentStation];
-      if (st.type === "myth_fact" && mythIndex + 1 < (st.mythFactItems || []).length) {
-        if (mythAnswers.length > mythIndex) { mythIndex++; renderMythFact(st); }
-        return;
-      }
-      if (!canAdvance) return;
-      if (currentStation < totalStations - 1) {
-        currentStation++;
-        renderStation(currentStation);
-      } else {
-        renderEndSummary();
-      }
-    };
-  }
-
-  if (btnDrawerNext) {
-    btnDrawerNext.onclick = function() {
-      if (btnAction) btnAction.click();
-    };
-  }
-
-  if (btnCloseDrawer) {
-    btnCloseDrawer.onclick = closeDrawer;
-  }
-
-
+  btnAction.onclick = () => {
+    const st = stationsData[currentStation];
+    if (!canAdvance) {
+      if (st.type === "ordering") submit(orderedSteps.map(step => step.id));
+      if (st.type === "checklist") submit(checkedItemIds);
+    } else if (view.advance()) {
+      renderView(st);
+      focusQuestionOrFeedback();
+    } else if (view.complete) {
+      if (currentStation + 1 < totalStations) renderStation(currentStation + 1);
+      else renderEndSummary();
+      focusQuestionOrFeedback();
+    }
+  };
 
   function moveStep(from, to) {
     if (canAdvance || from === to || from < 0 || to < 0 || to >= orderedSteps.length) return;
@@ -906,28 +543,11 @@ function mountQuiz(root) {
     if (canAdvance || !blank) return;
     filledBlanks[blank] = word;
     const st = stationsData[currentStation];
-    activeBlank = st.fillInBlanks.find(b => !filledBlanks[b.id])?.id || blank;
-    renderFillInBlank(st);
+    const next = st.fillInBlanks.find(b => !filledBlanks[b.id]);
+    if (!next) { submit(filledBlanks); return; }
+    activeBlank = next.id;
+    renderView(st);
   }
-  actions.zqpCheckOrder = function() {
-    if (canAdvance) return;
-    const st = stationsData[currentStation];
-    if (orderedSteps.every((step, i) => step.correctIndex === i)) {
-      markStationCompleted("solved", st.solutionExplanation || "Alle Schritte sind richtig angeordnet.", st.zqpRationale);
-    } else {
-      openDrawer("incorrect", "Reihenfolge noch nicht richtig", "Prüfen Sie die Reihenfolge erneut.", st.zqpRationale);
-    }
-  };
-  actions.zqpCheckFill = function() {
-    if (canAdvance) return;
-    const st = stationsData[currentStation];
-    if (st.fillInBlanks.every(b => filledBlanks[b.id] === b.correctWord)) {
-      markStationCompleted("solved", st.solutionExplanation || "Alle Wortbausteine sind richtig eingesetzt.", st.zqpRationale);
-    } else {
-      openDrawer("incorrect", "Noch nicht richtig", "Prüfen Sie die eingesetzten Wörter.", st.zqpRationale);
-    }
-  };
-
   root.addEventListener("click", event => {
     const el = event.target.closest("[data-action]");
     if (!el || !screen.contains(el) || el.disabled || suppressClick) return;
@@ -963,96 +583,27 @@ function mountQuiz(root) {
     const clone = element.cloneNode(true);
     clone.removeAttribute("id");
     clone.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
+    clone.querySelector(".zqp-result-actions")?.remove();
     samples.append(clone);
   }
 
-  // Render each obtainable feedback through its actual handler before the first
-  // play. Inert snapshots have no IDs, listeners, focus stops or score state.
-  function measureFeedback(st) {
-    function sample(run) {
-      canAdvance = false;
-      closeDrawer();
-      run();
-      if (drawer.classList.contains("open")) capture(drawer);
-    }
-    sample(btnReveal.onclick);
-    switch (st.type) {
-      case "comparison":
-        st.comparisonScenarios?.forEach((_, i) => sample(() => actions.zqpSelectComparison(i))); break;
-      case "single_choice":
-        st.options?.forEach((_, i) => sample(() => { selectedChoiceIdx = i; actions.zqpCheckOption(); })); break;
-      case "dilemma":
-        st.dilemmaReactions?.forEach(r => sample(() => actions.zqpSelectDilemma(r.id))); break;
-      case "branching_scenario":
-        for (const node of Object.values(st.branchingScenario?.nodes || {})) {
-          node.choices.forEach((choice, i) => {
-            if (st.branchingScenario.nodes[choice.nextStepId]) return;
-            sample(() => { branchingCompleted = false; branchingHistory = []; branchingNodeId = node.id; actions.zqpSelectBranchingChoice(i); });
-          });
-        }
-        break;
-      case "matching":
-        if (st.matchingPairs?.length) {
-          const last = st.matchingPairs[st.matchingPairs.length - 1];
-          sample(() => checkMatch(null, last.id));
-          sample(() => { matchedIds = st.matchingPairs.slice(0, -1).map(p => p.id); checkMatch(last.id, last.id); });
-        }
-        break;
-      case "bucket_sort":
-        if (st.bucketSortItems?.length) {
-          const last = st.bucketSortItems[st.bucketSortItems.length - 1];
-          bucketAssignments = Object.fromEntries(st.bucketSortItems.map(it => [it.id, it.targetBucket]));
-          sample(() => actions.zqpAssignBucket(last.id, last.targetBucket));
-          sample(() => actions.zqpAssignBucket(last.id, last.targetBucket === "do" ? "dont" : "do"));
-        }
-        break;
-      case "checklist":
-        checkedItemIds = (st.checklistItems || []).filter(it => it.isCorrect).map(it => it.id);
-        sample(actions.zqpCheckChecklist);
-        if (st.checklistItems?.length) {
-          const id = st.checklistItems[0].id;
-          checkedItemIds = checkedItemIds.includes(id) ? checkedItemIds.filter(it => it !== id) : [...checkedItemIds, id];
-          sample(actions.zqpCheckChecklist);
-        }
-        break;
-      case "ordering":
-        orderedSteps.sort((a,b) => a.correctIndex - b.correctIndex);
-        sample(actions.zqpCheckOrder);
-        if (orderedSteps.length > 1) { orderedSteps.reverse(); sample(actions.zqpCheckOrder); }
-        break;
-      case "fill_in_the_blank":
-        if (st.fillInBlanks) {
-          filledBlanks = Object.fromEntries(st.fillInBlanks.map(b => [b.id, b.correctWord]));
-          sample(actions.zqpCheckFill);
-          filledBlanks = {}; sample(actions.zqpCheckFill);
-        }
-        break;
-    }
-  }
   stationsData.forEach((st, i) => {
-    currentStation = i;
     renderStation(i);
     for (const layout of config.layouts[i]) {
-      mythIndex = layout.mythIndex || 0;
-      const item = st.mythFactItems?.[mythIndex];
-      mythAnswers = [];
-      if (item && typeof layout.correct === "boolean") mythAnswers[mythIndex] = layout.correct ? item.isFact : !item.isFact;
-      matchedIds = layout.matched ? st.matchingPairs.map(p => p.id) : [];
-      bucketAssignments = layout.assignedBucket ? Object.fromEntries(st.bucketSortItems.map(it => [it.id, layout.assignedBucket])) : {};
-      filledBlanks = layout.blankWord ? Object.fromEntries(st.fillInBlanks.map(b => [b.id, layout.blankWord])) : {};
-      branchingNodeId = layout.nodeId;
-      branchingHistory = layout.previousChoice ? Array(layout.depth - 1).fill(layout.previousChoice) : [];
-      branchingCompleted = Boolean(layout.branchComplete);
-      renderContent(st);
-      capture(screen);
-    }
-    if (st.type !== "myth_fact") {
-      measureFeedback(st);
+      const feedback = layout.answerKey === undefined ? null : config.catalogs[i][layout.answerKey][layout.correct ? "right" : "wrong"];
+      const item = st.mythFactItems?.[layout.mythIndex || 0];
+      view = {
+        ...attempts[i], feedback, more: Boolean(layout.more), mythIndex: layout.mythIndex || 0,
+        mythChoice: item && feedback ? (feedback.correct ? item.isFact : !item.isFact) : null,
+        nodeId: layout.nodeId || attempts[i].nodeId, depth: layout.depth || 1,
+        matchedIds: layout.matchedExcept ? st.matchingPairs.filter(p => p.id !== layout.matchedExcept).map(p => p.id) : [],
+      };
+      filledBlanks = Object.fromEntries((st.fillInBlanks || []).map(b => [b.id, b.id === layout.emptyBlank ? "" : layout.blankWord || ""]));
+      renderView(st);
       capture(screen);
     }
   });
   root.querySelector(".zqp-measurements").append(samples);
-  stationResults = {};
   currentStation = 0;
   if (totalStations) renderStation(0);
   else {
@@ -1067,4 +618,3 @@ function mountAll() {
 }
 mountAll();
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mountAll, { once: true });
-})();

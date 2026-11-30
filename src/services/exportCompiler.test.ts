@@ -189,11 +189,11 @@ describe("exportCompiler - compileQuizToBundle", () => {
     expect(bundle.fullStandaloneHtml).toBeDefined();
   });
 
-  it("embeds #zqp-game-root container and drawer in generated HTML", () => {
+  it("embeds the quiz and its station sizing area without a reveal control", () => {
     const bundle = compileQuizToBundle(sampleQuiz);
 
     expect(bundle.html).toContain('id="zqp-game-root"');
-    expect(bundle.html).toContain('id="zqp-drawer"');
+    expect(bundle.html).toContain('class="zqp-measurements"');
     expect(bundle.html).toContain('id="zqp-station-content"');
     expect(bundle.html).not.toContain("Stiftung Zentrum für Qualität in der Pflege");
     expect(bundle.html).not.toContain("zqp-station-counter");
@@ -292,7 +292,7 @@ describe("exportCompiler - compileQuizToBundle", () => {
     const bundle = compileQuizToBundle(quizWithBranching);
     expect(bundle.js).toContain("renderBranchingScenario");
     expect(bundle.js).toContain("actions.zqpSelectBranchingChoice");
-    expect(bundle.js).toContain("actions.zqpResetBranching");
+    expect(bundle.html).not.toContain("Lösung anzeigen");
     expect(bundle.js).toContain('st.type === "branching_scenario"');
     expect(bundle.fullStandaloneHtml).toContain("Unruhe am Abend");
   });

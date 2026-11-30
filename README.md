@@ -14,6 +14,14 @@ Ein Windows-Desktop-Werkzeug zur KI-gestützten Erstellung barrierearmer HTML5-Q
   - JavaScript (barrierefreie Interaktionslogik)
 - **Bibliotheks-Statusanzeige**: Klare Kennzeichnung, ob für das Quiz Tailwind CSS und/oder Font Awesome auf der Webseite zugeschaltet werden müssen.
 
+## Neu in v0.4.2 (Direkte Rückmeldung bei allen zehn Fragetypen)
+
+- Alle zehn Fragetypen zeigen direkt nach der Abgabe, ob die Antwort richtig oder falsch war und warum die richtige Antwort stimmt. Bei einem Fehler erscheint zusätzlich die richtige Lösung. Anschließend geht es in beiden Fällen weiter. „Lösung anzeigen“ entfällt.
+- Für die Auswertung zählt die erste abgegebene Antwort. Bei Aufgaben mit mehreren Zuordnungen oder Entscheidungen gibt es nach jedem Schritt eine Rückmeldung.
+- Checkboxen lassen sich über das Kästchen, den Antworttext und die Leertaste bedienen. Mit „Auswahl prüfen“ wird die gewählte Kombination abgegeben. Es gibt keine feste Vorgabe von drei Häkchen mehr.
+- Die höchste Aufgabe samt Rückmeldung bestimmt die gemeinsame Rahmenhöhe. Kürzere Aufgaben bleiben mittig. Eine lange Auswertung wächst unabhängig davon.
+- Der neue Ablauf gilt für Editorvorschau, HTML-Datei und CMS-Einbettung. Bereits veröffentlichte Quizze übernehmen ihn durch erneuten Export.
+
 ## Neu in v0.4.1 (Fester Quizrahmen und direkte Rückmeldung bei Mythos/Fakt)
 
 - Alle zehn Quiztypen verwenden in Vorschau, HTML-Export und CMS einen gemeinsamen Rahmen pro Quiz. Die höchste Aufgabe einschließlich Rückmeldung bestimmt die Höhe. Kürzere Aufgaben stehen mittig.

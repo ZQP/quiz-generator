@@ -1,25 +1,24 @@
-import { CheckCircle2, XCircle } from "lucide-react";
+import { AnswerFeedbackPanel } from "./AnswerFeedbackPanel";
 import "./mythFact.css";
 import type { PointerEvent } from "react";
 import type { QuizStation } from "../types";
-import { mythExplanation } from "../services/stationLayout";
+import type { AnswerFeedback } from "../services/stationFeedback";
 
 interface Props {
   station: QuizStation;
   index: number;
   choice: boolean | null;
+  feedback: AnswerFeedback | null;
   onChoose: (choice: boolean) => void;
   onDrag: (event: PointerEvent, statement: string) => void;
   dragging: boolean;
   hover: "myth" | "fact" | null;
 }
 
-export function MythFactCards({ station, index, choice, onChoose, onDrag, dragging, hover }: Props) {
+export function MythFactCards({ station, index, choice, feedback, onChoose, onDrag, dragging, hover }: Props) {
   const item = station.mythFactItems?.[index];
   if (!item) return <p className="text-xs">Für diese Station ist keine Aussage hinterlegt.</p>;
   const answered = choice !== null;
-  const correct = choice === item.isFact;
-  const explanation = mythExplanation(station, item);
   return (
     <>
       {station.mythHint && <p className="text-[11px] text-[#6e6c70]">{station.mythHint}</p>}
@@ -41,15 +40,7 @@ export function MythFactCards({ station, index, choice, onChoose, onDrag, draggi
           );
         })}
       </div>
-      {answered && (
-        <div role="status" className="zqp-myth-feedback bg-[#fdfcf9] border-t-2" style={{ borderColor: "var(--zqp-primary)" }}>
-          <div className="bg-[#f2ede4] border-b border-[#bbd1cd] px-4 py-2 flex items-center gap-2 text-xs font-bold text-[#1b5c53]">
-            {correct ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <XCircle className="w-4 h-4 text-rose-600" />}
-            {correct ? station.mythCorrectLabel || "Gut erkannt" : station.mythIncorrectLabel || "Leider nicht richtig"}
-          </div>
-          {explanation && <div className="p-3 sm:p-4"><p className="bg-[#edf7f4] p-2.5 rounded-lg border border-[#bbd1cd] text-[11px] leading-relaxed text-[#1b5c53]">{explanation}</p></div>}
-        </div>
-      )}
+      {feedback && <AnswerFeedbackPanel feedback={feedback} />}
     </>
   );
 }

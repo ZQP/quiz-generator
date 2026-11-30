@@ -928,7 +928,7 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
 
               <div>
                 <label className="block text-xs font-bold text-[#1b5c53] mb-1">
-                  Gesamterklärung für „Lösung anzeigen“
+                  Begründung der richtigen Lösung
                 </label>
                 <textarea
                   rows={3}
@@ -2205,43 +2205,31 @@ export const StationEditorModal: React.FC<StationEditorModalProps> = ({
               </div>
             </div>
 
-            {/* Feedback Drawer */}
+            {/* Rückmeldungen */}
             <div className="p-4 bg-white rounded-xl border border-[#bbd1cd] space-y-3">
-              <h4 className="text-xs font-bold uppercase text-[#1b5c53]">Rückmeldungen & Feedback-Schublade</h4>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <h4 className="text-xs font-bold uppercase text-[#1b5c53]">Rückmeldungen nach der Antwort</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-[#3a352d] mb-1">
-                    Schließen-Button (Drawer):
-                  </label>
-                  <input
-                    type="text"
-                    value={customLabels.feedbackCloseLabel || ""}
-                    onChange={(e) => setCustomLabels((prev) => ({ ...prev, feedbackCloseLabel: e.target.value }))}
-                    placeholder="Ansicht ansehen ✕"
-                    className="w-full text-xs p-2 rounded-lg border border-[#bbd1cd] bg-white text-[#3a352d] outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#3a352d] mb-1">
-                    Feedback-Box 1 (Erklärung):
-                  </label>
+                      Überschrift für die Begründung
+                    </label>
                   <input
                     type="text"
                     value={customLabels.feedbackWhyLabel || ""}
                     onChange={(e) => setCustomLabels((prev) => ({ ...prev, feedbackWhyLabel: e.target.value }))}
-                    placeholder="Warum richtig / Warum falsch:"
+                    placeholder="Warum?"
                     className="w-full text-xs p-2 rounded-lg border border-[#bbd1cd] bg-white text-[#3a352d] outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-[#3a352d] mb-1">
-                    Feedback-Box 2 (Hintergrund):
-                  </label>
+                      Überschrift für die richtige Lösung
+                    </label>
                   <input
                     type="text"
-                    value={customLabels.feedbackKnowledgeLabel || ""}
-                    onChange={(e) => setCustomLabels((prev) => ({ ...prev, feedbackKnowledgeLabel: e.target.value }))}
-                    placeholder="ZQP-Praxiswissen:"
+                    value={customLabels.feedbackSolutionLabel || ""}
+                    onChange={(e) => setCustomLabels((prev) => ({ ...prev, feedbackSolutionLabel: e.target.value }))}
+                    placeholder="Richtig ist"
                     className="w-full text-xs p-2 rounded-lg border border-[#bbd1cd] bg-white text-[#3a352d] outline-none"
                   />
                 </div>

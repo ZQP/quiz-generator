@@ -1,6 +1,8 @@
 import { MythFactCards } from "./MythFactCards";
-import { stationActionLabel, stationLayouts, type StationLayout } from "../services/stationLayout";
-import { previewFeedback, stationFeedbacks, type FeedbackState } from "../services/previewFeedback";
+import { stationActionLabel, stationLayouts, continuationLabel } from "../services/stationLayout";
+import { stationFeedback } from "../services/stationFeedback";
+import createStationAttempt, { type StationAnswer } from "../services/stationAttempt.js";
+import { AnswerFeedbackPanel } from "./AnswerFeedbackPanel";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   RotateCcw,
@@ -9,12 +11,7 @@ import {
   ArrowRight,
   ArrowUp,
   ArrowDown,
-  Lightbulb,
-  CheckCircle2,
-  XCircle,
-  Check,
   GripVertical,
-  Sparkles,
   Edit3,
   Printer,
   FileSearch,
@@ -27,7 +24,6 @@ import {
 import {
   QuizGenerationResult,
   QuizStation,
-  BranchingChoice,
   MatchingPair,
   EditorialStatus,
 } from "../types";
@@ -136,7 +132,6 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
   // 1. MATCHING STATE
   const [selectedThreat, setSelectedThreat] = useState<{ id: string; btnId: string } | null>(null);
   const [selectedSolution, setSelectedSolution] = useState<{ id: string; btnId: string } | null>(null);
-  const [matchedIds, setMatchedIds] = useState<string[]>([]);
   const [shuffledSolutions, setShuffledSolutions] = useState<MatchingPair[]>([]);
   const [draggedThreatId, setDraggedThreatId] = useState<string | null>(null);
   const [dragOverSolId, setDragOverSolId] = useState<string | null>(null);
@@ -145,27 +140,12 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
   const [orderedList, setOrderedList] = useState<{ id: string; text: string; correctIndex: number; reason?: string }[]>([]);
   const [dragOverStepIdx, setDragOverStepIdx] = useState<number | null>(null);
 
-  // 3. COMPARISON STATE
-  const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(null);
-
-  // 4. SINGLE CHOICE STATE
-  const [selectedOptionIdx, setSelectedOptionIdx] = useState<number | null>(null);
-
-  // 5. MYTH VS FACT STATE
-  const [mythIndex, setMythIndex] = useState(0);
-  const [mythAnswers, setMythAnswers] = useState<boolean[]>([]);
-  const mythProgress = useRef(new WeakMap<QuizStation, { answers: boolean[]; index: number }>());
-  const mythFactChoice = mythIndex < mythAnswers.length ? mythAnswers[mythIndex] : null;
   const [draggedMythStatement, setDraggedMythStatement] = useState<boolean>(false);
   const [dragOverMythTarget, setDragOverMythTarget] = useState<"myth" | "fact" | null>(null);
 
   // 6. BUCKET SORT (DOS & DON'TS) STATE
-  const [bucketAssignments, setBucketAssignments] = useState<Record<string, "do" | "dont">>({});
   const [draggedBucketItemId, setDraggedBucketItemId] = useState<string | null>(null);
   const [dragOverBucket, setDragOverBucket] = useState<"do" | "dont" | null>(null);
-
-  // 7. DILEMMA STATE
-  const [selectedDilemmaId, setSelectedDilemmaId] = useState<string | null>(null);
 
   // 8. CHECKLIST STATE
   const [checkedItemIds, setCheckedItemIds] = useState<string[]>([]);
@@ -176,63 +156,45 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
   const [draggedWord, setDraggedWord] = useState<string | null>(null);
   const [dragOverBlankId, setDragOverBlankId] = useState<string | null>(null);
 
-  // 10. BRANCHING SCENARIO STATE
-  const [branchingCurrentNodeId, setBranchingCurrentNodeId] = useState<string>("node_1");
-  const [branchingSelectedChoiceId, setBranchingSelectedChoiceId] = useState<string | null>(null);
-  const [branchingHistory, setBranchingHistory] = useState<{
-    nodeId: string;
-    choiceId: string;
-    choiceText: string;
-    consequenceText: string;
-    isOptimal: boolean;
-    zqpAdvice: string;
-  }[]>([]);
-  const [branchingIsCompleted, setBranchingIsCompleted] = useState<boolean>(false);
-
-  // UNIFIED FEEDBACK & DRAWER STATE
-  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
-  const [canAdvance, setCanAdvance] = useState<boolean>(false);
-  const [isDrawerOpen, setIsDrawerOpen] = useState<boolean>(false);
-  const [stationResults, setStationResults] = useState<Record<number, "solved" | "unsolved">>({});
+  const catalogs = useMemo(() => quiz.stations.map(station => stationFeedback(station, quiz.customLabels)), [quiz.stations, quiz.customLabels]);
+  const attempts = useMemo(() => quiz.stations.map((station, i) => createStationAttempt(station, catalogs[i])), [catalogs, run]);
+  const attempt = attempts[currentStationIdx];
+  const player = useRef<HTMLDivElement>(null);
+  const moveFocus = useRef(false);
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    const body = player.current?.querySelector("[data-active-screen]");
+    const target = body?.querySelector<HTMLElement>(".zqp-answer-heading") || body?.querySelector<HTMLElement>("h3");
+    if (target) {
+      target.tabIndex = -1;
+      target.focus();
+    }
+  }, [attempt?.feedback, currentStationIdx, completed]);
+  const [, refreshAttempt] = React.useReducer((count: number) => count + 1, 0);
+  const canAdvance = Boolean(attempt?.feedback || attempt?.complete);
+  const stationResults = attempts.map(state => state.complete && state.feedback && state.allCorrect ? "solved" : "unsolved");
 
   // Reset station state on change
   useEffect(() => {
     setSelectedThreat(null);
     setSelectedSolution(null);
-    setMatchedIds([]);
     setDraggedThreatId(null);
     setDragOverSolId(null);
     setDragOverStepIdx(null);
 
-    setSelectedScenarioId(null);
-    setSelectedOptionIdx(null);
-
-    const savedMyth = currentStation && mythProgress.current.get(currentStation);
-    setMythIndex(savedMyth?.index ?? 0);
-    setMythAnswers(savedMyth?.answers ?? []);
     setDraggedMythStatement(false);
     setDragOverMythTarget(null);
 
-    setBucketAssignments({});
     setDraggedBucketItemId(null);
     setDragOverBucket(null);
 
-    setSelectedDilemmaId(null);
     setCheckedItemIds([]);
 
     setFilledBlanks({});
     setActiveBlankId(null);
     setDraggedWord(null);
     setDragOverBlankId(null);
-
-    setBranchingCurrentNodeId(currentStation?.branchingScenario?.rootNodeId || "node_1");
-    setBranchingSelectedChoiceId(null);
-    setBranchingHistory([]);
-    setBranchingIsCompleted(false);
-
-    setFeedback(null);
-    setCanAdvance(Boolean(savedMyth && savedMyth.answers.length === currentStation?.mythFactItems?.length));
-    setIsDrawerOpen(false);
 
     // Shuffle solutions for matching station
     if (currentStation?.type === "matching" && currentStation.matchingPairs) {
@@ -250,7 +212,14 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
 
     // Shuffle steps for ordering station
     if (currentStation?.type === "ordering" && currentStation.orderingSteps) {
-      const shuffled = [...currentStation.orderingSteps].sort(() => Math.random() - 0.5);
+      const shuffled = [...currentStation.orderingSteps];
+      for (let i = shuffled.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+      }
+      if (shuffled.length > 1 && shuffled.every((step, i) => !i || shuffled[i - 1].correctIndex <= step.correctIndex)) {
+        [shuffled[0], shuffled[1]] = [shuffled[1], shuffled[0]];
+      }
       setOrderedList(shuffled);
     }
 
@@ -261,99 +230,34 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
   }, [currentStationIdx, currentStation, completed, run]);
 
   const handleReset = () => {
-    mythProgress.current = new WeakMap();
     setRun(value => value + 1);
     setCurrentStationIdx(0);
     setCompleted(false);
-    setStationResults({});
-    setIsDrawerOpen(false);
     onReset();
   };
 
-  // --- REVEAL SOLUTION ---
-  const handleRevealSolution = () => {
-    if (!currentStation || currentStation.type === "myth_fact") return;
-
-    if (currentStation.type === "matching" && currentStation.matchingPairs) {
-      setMatchedIds(currentStation.matchingPairs.map((p) => p.id));
+  function submit(answer: StationAnswer) {
+    if (attempt?.submit(answer)) {
+      moveFocus.current = true;
       setSelectedThreat(null);
       setSelectedSolution(null);
-    } else if (currentStation.type === "ordering" && currentStation.orderingSteps) {
-      const sorted = [...currentStation.orderingSteps].sort((a, b) => a.correctIndex - b.correctIndex);
-      setOrderedList(sorted);
-    } else if (currentStation.type === "comparison" && currentStation.comparisonScenarios) {
-      const correctScenario = currentStation.comparisonScenarios.find((s) => s.isCorrect);
-      if (correctScenario) setSelectedScenarioId(correctScenario.id);
-    } else if (currentStation.type === "single_choice" && currentStation.options) {
-      const correctIdx = currentStation.options.findIndex((o) => o.isCorrect);
-      if (correctIdx !== -1) setSelectedOptionIdx(correctIdx);
-    } else if (currentStation.type === "bucket_sort" && currentStation.bucketSortItems) {
-      const allAssigned: Record<string, "do" | "dont"> = {};
-      currentStation.bucketSortItems.forEach((it) => {
-        allAssigned[it.id] = it.targetBucket;
-      });
-      setBucketAssignments(allAssigned);
-    } else if (currentStation.type === "dilemma" && currentStation.dilemmaReactions) {
-      const opt = currentStation.dilemmaReactions.find((r) => r.isOptimal);
-      if (opt) setSelectedDilemmaId(opt.id);
-    } else if (currentStation.type === "checklist" && currentStation.checklistItems) {
-      setCheckedItemIds(currentStation.checklistItems.filter((i) => i.isCorrect).map((i) => i.id));
-    } else if (currentStation.type === "fill_in_the_blank" && currentStation.fillInBlanks) {
-      const allFilled: Record<string, string> = {};
-      currentStation.fillInBlanks.forEach((b) => {
-        allFilled[b.id] = b.correctWord;
-      });
-      setFilledBlanks(allFilled);
-    } else if (currentStation.type === "branching_scenario" && currentStation.branchingScenario) {
-      setBranchingIsCompleted(true);
+      refreshAttempt();
     }
+  }
 
-    setFeedback(previewFeedback(currentStation!, "revealed"));
-    setStationResults((prev) => ({ ...prev, [currentStationIdx]: "unsolved" }));
-    setCanAdvance(true);
-    setIsDrawerOpen(true);
-  };
-
-  // --- 1. MATCHING LOGIC (CLICK & DRAG-AND-DROP) ---
   const handleSelectThreat = (pair: MatchingPair) => {
-    if (matchedIds.includes(pair.id) || canAdvance) return;
-    setSelectedThreat({ id: pair.id, btnId: `threat-${pair.id}` });
-    if (selectedSolution) checkMatch(pair.id, selectedSolution.id);
+    if (canAdvance || attempt.matchedIds.includes(pair.id)) return;
+    if (selectedSolution) submit({ term: pair.id, solution: selectedSolution.id });
+    else setSelectedThreat({ id: pair.id, btnId: `threat-${pair.id}` });
   };
-
   const handleSelectSolution = (pair: MatchingPair) => {
-    if (matchedIds.includes(pair.id) || canAdvance) return;
-    setSelectedSolution({ id: pair.id, btnId: `sol-${pair.id}` });
-    if (selectedThreat) checkMatch(selectedThreat.id, pair.id);
+    if (canAdvance || attempt.matchedIds.includes(pair.id)) return;
+    if (selectedThreat) submit({ term: selectedThreat.id, solution: pair.id });
+    else setSelectedSolution({ id: pair.id, btnId: `sol-${pair.id}` });
   };
-
-  const checkMatch = (threatId: string, solutionId: string) => {
-    const pair = currentStation?.matchingPairs?.find((p) => p.id === threatId);
-    if (threatId === solutionId && pair) {
-      const nextMatched = [...matchedIds, threatId];
-      setMatchedIds(nextMatched);
-      setSelectedThreat(null);
-      setSelectedSolution(null);
-
-      const totalPairs = currentStation?.matchingPairs?.length || 0;
-      const allSolved = nextMatched.length === totalPairs;
-
-      setFeedback(previewFeedback(currentStation!, "correct", currentStation!.matchingPairs!.indexOf(pair), nextMatched.length));
-
-      if (allSolved) {
-        setCanAdvance(true);
-        setStationResults((prev) => ({ ...prev, [currentStationIdx]: "solved" }));
-      } else {
-        setCanAdvance(false);
-      }
-      setIsDrawerOpen(true);
-    } else {
-      setSelectedThreat(null);
-      setSelectedSolution(null);
-      setFeedback(previewFeedback(currentStation!, "incorrect"));
-      setIsDrawerOpen(true);
-    }
-  };
+  const checkMatch = (term: string, solution: string) => submit({ term, solution });
+  const handleSelectMythFact = (choice: boolean) => submit(choice);
+  const handleAssignBucket = (item: string, bucket: "do" | "dont") => submit({ item, bucket });
 
   // --- 2. ORDERING LOGIC (DRAG-REORDER & ARROWS) ---
   const handleMoveOrderItem = (fromIndex: number, direction: -1 | 1) => {
@@ -375,112 +279,6 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
     setDragOverStepIdx(null);
   };
 
-  const handleCheckOrder = () => {
-    const isCorrect = orderedList.every((item, idx) => item.correctIndex === idx);
-    if (isCorrect) {
-      setFeedback(previewFeedback(currentStation!, "correct"));
-      setStationResults((prev) => ({ ...prev, [currentStationIdx]: "solved" }));
-      setCanAdvance(true);
-    } else {
-      setFeedback(previewFeedback(currentStation!, "incorrect"));
-      setCanAdvance(false);
-    }
-    setIsDrawerOpen(true);
-  };
-
-  // --- 3. COMPARISON LOGIC ---
-  const handleCheckComparison = () => {
-    if (!selectedScenarioId || !currentStation?.comparisonScenarios) return;
-    const scenario = currentStation.comparisonScenarios.find((s) => s.id === selectedScenarioId);
-    if (!scenario) return;
-
-    if (scenario.isCorrect) {
-      setFeedback(previewFeedback(currentStation!, "correct", currentStation.comparisonScenarios.indexOf(scenario)));
-      setStationResults((prev) => ({ ...prev, [currentStationIdx]: "solved" }));
-      setCanAdvance(true);
-    } else {
-      setFeedback(previewFeedback(currentStation!, "incorrect", currentStation.comparisonScenarios.indexOf(scenario)));
-      setCanAdvance(false);
-    }
-    setIsDrawerOpen(true);
-  };
-
-  // --- 4. SINGLE CHOICE LOGIC ---
-  const handleCheckChoice = () => {
-    if (selectedOptionIdx === null || !currentStation?.options) return;
-    const opt = currentStation.options[selectedOptionIdx];
-
-    if (opt.isCorrect) {
-      setFeedback(previewFeedback(currentStation!, "correct", selectedOptionIdx));
-      setStationResults((prev) => ({ ...prev, [currentStationIdx]: "solved" }));
-      setCanAdvance(true);
-    } else {
-      setFeedback(previewFeedback(currentStation!, "incorrect", selectedOptionIdx));
-      setCanAdvance(false);
-    }
-    setIsDrawerOpen(true);
-  };
-
-  // --- 5. MYTH VS FACT LOGIC ---
-  const handleSelectMythFact = (choice: boolean) => {
-    const items = currentStation?.mythFactItems || [];
-    if (!currentStation || !items[mythIndex]) return;
-    const firstAnswers = mythProgress.current.get(currentStation)?.answers || [];
-    if (firstAnswers.length !== mythIndex) return;
-    const answers = [...firstAnswers, choice];
-    mythProgress.current.set(currentStation, { answers, index: mythIndex });
-    setMythAnswers(answers);
-    if (answers.length === items.length) {
-      const solved = items.every((item, i) => item.isFact === answers[i]);
-      setStationResults(prev => ({ ...prev, [currentStationIdx]: solved ? "solved" : "unsolved" }));
-      setCanAdvance(true);
-    }
-  };
-
-  // --- 6. BUCKET SORT (DOS & DON'TS) LOGIC ---
-  const handleAssignBucket = (itemId: string, bucket: "do" | "dont") => {
-    if (canAdvance) return;
-    const next = { ...bucketAssignments, [itemId]: bucket };
-    setBucketAssignments(next);
-
-    const totalItems = currentStation?.bucketSortItems?.length || 0;
-    if (Object.keys(next).length === totalItems) {
-      // Evaluate all
-      const allCorrect = currentStation?.bucketSortItems?.every(
-        (it) => next[it.id] === it.targetBucket
-      );
-
-      if (allCorrect) {
-        setFeedback(previewFeedback(currentStation!, "correct"));
-        setStationResults((prev) => ({ ...prev, [currentStationIdx]: "solved" }));
-        setCanAdvance(true);
-      } else {
-        setFeedback(previewFeedback(currentStation!, "incorrect"));
-        setCanAdvance(false);
-      }
-      setIsDrawerOpen(true);
-    }
-  };
-
-  // --- 7. DILEMMA LOGIC ---
-  const handleSelectDilemma = (id: string) => {
-    if (canAdvance || !currentStation?.dilemmaReactions) return;
-    setSelectedDilemmaId(id);
-    const reaction = currentStation.dilemmaReactions.find((r) => r.id === id);
-    if (!reaction) return;
-
-    if (reaction.isOptimal) {
-      setFeedback(previewFeedback(currentStation!, "correct", currentStation.dilemmaReactions.indexOf(reaction)));
-      setStationResults((prev) => ({ ...prev, [currentStationIdx]: "solved" }));
-      setCanAdvance(true);
-    } else {
-      setFeedback(previewFeedback(currentStation!, "incorrect", currentStation.dilemmaReactions.indexOf(reaction)));
-      setCanAdvance(false);
-    }
-    setIsDrawerOpen(true);
-  };
-
-  // --- 8. CHECKLIST LOGIC ---
   const handleToggleChecklist = (id: string) => {
     if (canAdvance) return;
     setCheckedItemIds((prev) =>
@@ -488,25 +286,6 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
     );
   };
 
-  const handleCheckChecklist = () => {
-    if (!currentStation?.checklistItems) return;
-    const correctIds = currentStation.checklistItems.filter((i) => i.isCorrect).map((i) => i.id);
-    const isExactMatch =
-      checkedItemIds.length === correctIds.length &&
-      checkedItemIds.every((id) => correctIds.includes(id));
-
-    if (isExactMatch) {
-      setFeedback(previewFeedback(currentStation!, "correct"));
-      setStationResults((prev) => ({ ...prev, [currentStationIdx]: "solved" }));
-      setCanAdvance(true);
-    } else {
-      setFeedback(previewFeedback(currentStation!, "incorrect"));
-      setCanAdvance(false);
-    }
-    setIsDrawerOpen(true);
-  };
-
-  // --- 9. FILL IN THE BLANK LOGIC ---
   const handleAssignWordToBlank = (blankId: string, word: string) => {
     if (canAdvance) return;
     const next = { ...filledBlanks, [blankId]: word };
@@ -515,81 +294,19 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
     // Auto advance active blank
     const blanks = currentStation?.fillInBlanks || [];
     const nextEmpty = blanks.find((b) => !next[b.id]);
-    if (nextEmpty) {
-      setActiveBlankId(nextEmpty.id);
-    }
-  };
-
-  const handleCheckFillIn = () => {
-    if (!currentStation?.fillInBlanks) return;
-    const allCorrect = currentStation.fillInBlanks.every(
-      (b) => filledBlanks[b.id] === b.correctWord
-    );
-
-    if (allCorrect) {
-      setFeedback(previewFeedback(currentStation!, "correct"));
-      setStationResults((prev) => ({ ...prev, [currentStationIdx]: "solved" }));
-      setCanAdvance(true);
-    } else {
-      setFeedback(previewFeedback(currentStation!, "incorrect"));
-      setCanAdvance(false);
-    }
-    setIsDrawerOpen(true);
-  };
-
-  // --- 10. BRANCHING SCENARIO LOGIC ---
-  const handleSelectBranchingChoice = (choice: any) => {
-    if (canAdvance || branchingIsCompleted) return;
-    setBranchingSelectedChoiceId(choice.id);
-
-    const historyEntry = {
-      nodeId: branchingCurrentNodeId,
-      choiceId: choice.id,
-      choiceText: choice.text,
-      consequenceText: choice.consequenceText,
-      isOptimal: choice.isOptimal,
-      zqpAdvice: choice.zqpAdvice,
-    };
-    const newHistory = [...branchingHistory, historyEntry];
-    setBranchingHistory(newHistory);
-
-    if (choice.nextStepId && currentStation?.branchingScenario?.nodes[choice.nextStepId]) {
-      setBranchingCurrentNodeId(choice.nextStepId);
-      setBranchingSelectedChoiceId(null);
-    } else {
-      setBranchingIsCompleted(true);
-      setFeedback(previewFeedback(currentStation!, "correct", 0, 0, choice));
-      setStationResults((prev) => ({ ...prev, [currentStationIdx]: "solved" }));
-      setCanAdvance(true);
-      setIsDrawerOpen(true);
-    }
-  };
-
-  const handleResetBranchingScenario = () => {
-    setBranchingCurrentNodeId(currentStation?.branchingScenario?.rootNodeId || "node_1");
-    setBranchingSelectedChoiceId(null);
-    setBranchingHistory([]);
-    setBranchingIsCompleted(false);
-    setFeedback(null);
-    setIsDrawerOpen(false);
-    setCanAdvance(false);
+    if (nextEmpty) setActiveBlankId(nextEmpty.id);
+    else submit(next);
   };
 
   const handleNextStation = () => {
-    if (currentStation?.type === "myth_fact" && mythIndex + 1 < (currentStation.mythFactItems?.length || 0)) {
-      if (mythFactChoice !== null) {
-        mythProgress.current.set(currentStation, { answers: mythAnswers, index: mythIndex + 1 });
-        setMythIndex(mythIndex + 1);
-      }
+    moveFocus.current = true;
+    if (attempt?.advance()) {
+      refreshAttempt();
       return;
     }
-    setIsDrawerOpen(false);
-    setFeedback(null);
-    if (currentStationIdx < quiz.stations.length - 1) {
-      setCurrentStationIdx((prev) => prev + 1);
-    } else {
-      setCompleted(true);
-    }
+    if (!attempt?.complete) return;
+    if (currentStationIdx + 1 < quiz.stations.length) setCurrentStationIdx(i => i + 1);
+    else setCompleted(true);
   };
 
   // --- UNIVERSAL POINTER DRAG ENGINE ---
@@ -599,7 +316,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
     id: string,
     label: string
   ) => {
-    if (e.button !== 0 || canAdvance) return;
+    if (e.button !== 0 || canAdvance || ((e.target as Element).closest("button") && !(e.currentTarget as Element).matches("button"))) return;
 
     const initialDrag: ActivePointerDrag = {
       type,
@@ -763,15 +480,16 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
     }
   };
 
-  const live = { currentStation, currentStationIdx, completed, canAdvance, mythIndex, mythFactChoice,
-    orderedList, shuffledSolutions, matchedIds, bucketAssignments, filledBlanks, branchingCurrentNodeId,
-    branchingIsCompleted, previousChoice: branchingHistory[branchingHistory.length - 1] as Pick<BranchingChoice, "isOptimal" | "consequenceText" | "zqpAdvice"> | undefined, depth: branchingHistory.length + 1,
-    showReopen: Boolean(feedback && !isDrawerOpen) };
+  const live = { currentStation, currentStationIdx, completed, canAdvance,
+    feedback: attempt?.feedback ?? null, mythIndex: attempt?.mythIndex || 0,
+    mythFactChoice: attempt?.mythChoice ?? null, orderedList, shuffledSolutions, matchedIds: attempt?.matchedIds || [],
+    bucketAssignments: attempt?.buckets || {}, filledBlanks, branchingCurrentNodeId: attempt?.nodeId, depth: attempt?.depth || 1,
+    more: Boolean(attempt && !attempt.complete && (attempt.feedback || (currentStation?.type === "myth_fact" && attempt.mythIndex + 1 < (currentStation.mythFactItems?.length || 0)))),
+  };
 
   function renderBody(view: typeof live, sizing = false) {
-    const { currentStation, currentStationIdx, completed, canAdvance, mythIndex, mythFactChoice, orderedList,
-      shuffledSolutions, matchedIds, bucketAssignments, filledBlanks, branchingCurrentNodeId,
-      branchingIsCompleted, previousChoice, depth, showReopen } = view;
+    const { currentStation, currentStationIdx, completed, canAdvance, feedback, mythIndex, mythFactChoice, orderedList,
+      shuffledSolutions, matchedIds, bucketAssignments, filledBlanks, branchingCurrentNodeId, depth, more } = view;
     const getPairTheme = (pairId: string) => {
       const idx = currentStation?.matchingPairs?.findIndex((p) => p.id === pairId) ?? 0;
       return pairColorThemes[Math.max(0, idx) % pairColorThemes.length];
@@ -787,6 +505,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                   </h3>
                 </div>
 
+                {feedback && currentStation.type !== "myth_fact" ? <AnswerFeedbackPanel feedback={feedback} /> : <>
                 {/* ==============================================================
                     1. MATCHING PUZZLE (DRAG & DROP + CLICK FALLBACK)
                     ============================================================== */}
@@ -797,7 +516,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                         Kärtchen per Drag & Drop oder Klick verknüpfen:
                       </span>
                       <span className="font-bold text-[#1b5c53] shrink-0 ml-2">
-                        {matchedIds.length} von {currentStation.matchingPairs.length} verzahnt
+                        {matchedIds.length} von {currentStation.matchingPairs.length} bearbeitet
                       </span>
                     </div>
 
@@ -814,7 +533,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                           const theme = getPairTheme(pair.id);
 
                           return (
-                            <div
+                            <button type="button" disabled={isMatched} data-threat-id={pair.id}
                               key={`th-${pair.id}`}
                               style={{ touchAction: "none" }}
                               onPointerDown={(e) => {
@@ -826,7 +545,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                               onClick={() => {
                                 if (!wasDraggingRef.current) handleSelectThreat(pair);
                               }}
-                              className={`zqp-papercut-card zqp-draggable select-none p-2 text-left transition-all ${
+                              className={`zqp-papercut-card zqp-draggable w-full select-none p-2 text-left transition-all ${
                                 isMatched
                                   ? `zqp-papercut-matched ${theme.border} ${theme.bg} cursor-default`
                                   : isSelected
@@ -840,7 +559,6 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                                 </span>
                                 {isMatched ? (
                                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full zqp-papercut-tag ${theme.badge} flex items-center gap-0.5`}>
-                                    <Check className="w-2.5 h-2.5" />
                                     <span>{theme.label}</span>
                                   </span>
                                 ) : isSelected ? (
@@ -852,7 +570,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                               <p className="text-[11px] sm:text-xs font-semibold text-[#3a352d] leading-tight">
                                 {pair.threatOrTerm}
                               </p>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>
@@ -870,7 +588,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                           const theme = getPairTheme(pair.id);
 
                           return (
-                            <div
+                            <button type="button" disabled={isMatched}
                               key={`sol-${pair.id}`}
                               data-drop-solution-id={pair.id}
                               onDragOver={(e) => {
@@ -888,7 +606,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                               onClick={() => {
                                 if (!wasDraggingRef.current) handleSelectSolution(pair);
                               }}
-                              className={`zqp-papercut-card p-2 text-left cursor-pointer transition-all ${
+                              className={`zqp-papercut-card w-full p-2 text-left cursor-pointer transition-all ${
                                 isMatched
                                   ? `zqp-papercut-matched ${theme.border} ${theme.bg} cursor-default`
                                   : isSelected
@@ -904,7 +622,6 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                                 </span>
                                 {isMatched ? (
                                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full zqp-papercut-tag ${theme.badge} flex items-center gap-0.5`}>
-                                    <Check className="w-2.5 h-2.5" />
                                     <span>{theme.label}</span>
                                   </span>
                                 ) : isSelected ? (
@@ -918,7 +635,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                               <p className="text-[11px] sm:text-xs font-semibold text-[#3a352d] leading-tight">
                                 {pair.solutionOrDef}
                               </p>
-                            </div>
+                            </button>
                           );
                         })}
                       </div>
@@ -999,7 +716,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                     3. MYTH VS FACT STATION (SWIPE / BUCKET CHOICE)
                     ============================================================== */}
                 {currentStation.type === "myth_fact" && (
-                  <MythFactCards station={currentStation} index={mythIndex} choice={mythFactChoice}
+                  <MythFactCards station={currentStation} index={mythIndex} choice={mythFactChoice} feedback={feedback}
                     onChoose={choice => { if (!wasDraggingRef.current) handleSelectMythFact(choice); }}
                     onDrag={(e, statement) => startPointerDrag(e, "myth_fact", "statement", statement)}
                     dragging={draggedMythStatement} hover={dragOverMythTarget} />
@@ -1080,7 +797,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                             key={item.id}
                             style={{ touchAction: "none" }}
                             onPointerDown={(e) => {
-                              if (!canAdvance) {
+                              if (!canAdvance && !assigned) {
                                 startPointerDrag(e, "bucket_sort", item.id, item.text);
                               }
                             }}
@@ -1099,7 +816,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                             <div className="flex items-center gap-1 shrink-0">
                               <button
                                 type="button"
-                                disabled={canAdvance}
+                                disabled={canAdvance || Boolean(assigned)}
                                 onClick={() => handleAssignBucket(item.id, "do")}
                                 className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all ${
                                   assigned === "do"
@@ -1111,7 +828,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                               </button>
                               <button
                                 type="button"
-                                disabled={canAdvance}
+                                disabled={canAdvance || Boolean(assigned)}
                                 onClick={() => handleAssignBucket(item.id, "dont")}
                                 className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all ${
                                   assigned === "dont"
@@ -1138,15 +855,11 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                       Klicken Sie auf das Szenario, das die ZQP-Präventionskriterien erfüllt:
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {currentStation.comparisonScenarios.map((scen) => {
-                        const isSelected = selectedScenarioId === scen.id;
-                        return (
-                          <div
+                      {currentStation.comparisonScenarios.map((scen, index) => (
+                          <button type="button"
                             key={scen.id}
-                            onClick={() => !canAdvance && setSelectedScenarioId(scen.id)}
-                            className={`zqp-papercut-card cursor-pointer p-2.5 sm:p-3 flex flex-col justify-between ${
-                              isSelected ? "zqp-papercut-selected" : ""
-                            } ${canAdvance ? "locked pointer-events-none" : ""}`}
+                            onClick={() => submit(index)}
+                            className={`zqp-papercut-card cursor-pointer text-left p-2.5 sm:p-3 flex flex-col justify-between ${canAdvance ? "locked pointer-events-none" : ""}`}
                           >
                             <div>
                               <div className="flex items-center justify-between mb-1">
@@ -1162,14 +875,13 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                               </p>
                             </div>
                             <div className="mt-2 pt-1 border-t border-[#ede8df] text-[10px] font-semibold text-[#1b5c53] flex justify-between items-center">
-                              <span>{isSelected ? "Ausgewählt" : "Wählen"}</span>
+                              <span>Wählen</span>
                               <span className="w-3.5 h-3.5 rounded-full border-2 border-[#247a6d] flex items-center justify-center font-bold text-[9px]">
-                                {isSelected ? "✓" : ""}
+
                               </span>
                             </div>
-                          </div>
-                        );
-                      })}
+                          </button>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -1183,25 +895,20 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                       Wählen Sie die pädagogisch und pflegerisch optimalste Reaktion:
                     </p>
                     <div className="space-y-1.5">
-                      {currentStation.dilemmaReactions.map((reaction) => {
-                        const isSelected = selectedDilemmaId === reaction.id;
-                        return (
-                          <div
+                      {currentStation.dilemmaReactions.map((reaction) => (
+                          <button type="button"
                             key={reaction.id}
-                            onClick={() => handleSelectDilemma(reaction.id)}
-                            className={`zqp-papercut-card p-2 sm:p-2.5 cursor-pointer flex items-start gap-2.5 transition-all ${
-                              isSelected ? "zqp-papercut-selected" : ""
-                            } ${canAdvance ? "locked pointer-events-none" : ""}`}
+                            onClick={() => submit(reaction.id)}
+                            className={`zqp-papercut-card p-2 sm:p-2.5 text-left w-full cursor-pointer flex items-start gap-2.5 transition-all ${canAdvance ? "locked pointer-events-none" : ""}`}
                           >
                             <span className="w-5 h-5 rounded-full border-2 border-[#247a6d] flex items-center justify-center font-bold text-[10px] text-[#1b5c53] shrink-0 mt-0.5">
-                              {isSelected ? "✓" : ""}
+
                             </span>
                             <span className="text-xs font-semibold text-[#3a352d] leading-snug">
                               {reaction.text}
                             </span>
-                          </div>
-                        );
-                      })}
+                          </button>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -1212,9 +919,9 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                 {currentStation.type === "checklist" && currentStation.checklistItems && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-[11px] text-[#6e6c70] bg-[#f2ede4] px-2.5 py-1 rounded-lg border border-[#e2ddd5]">
-                      <span>Wählen Sie genau die 3 Kernmaßnahmen:</span>
+                      <span>Wählen Sie alle zutreffenden Antworten.</span>
                       <span className="font-bold text-[#1b5c53]">
-                        {checkedItemIds.length} von 3 gewählt
+                        {checkedItemIds.length} gewählt
                       </span>
                     </div>
 
@@ -1222,12 +929,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                       {currentStation.checklistItems.map((item) => {
                         const isChecked = checkedItemIds.includes(item.id);
                         return (
-                          <label
-                            key={item.id}
-                            onClick={(e) => {
-                              e.preventDefault();
-                              handleToggleChecklist(item.id);
-                            }}
+                          <label key={item.id}
                             className={`zqp-papercut-card p-2 flex items-center gap-2.5 cursor-pointer transition-all ${
                               isChecked ? "zqp-papercut-selected" : ""
                             } ${canAdvance ? "locked pointer-events-none" : ""}`}
@@ -1235,7 +937,8 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                             <input
                               type="checkbox"
                               checked={isChecked}
-                              readOnly
+                              onChange={() => handleToggleChecklist(item.id)}
+                              disabled={canAdvance}
                               className="w-4 h-4 text-[#247a6d] rounded focus:ring-[#247a6d]"
                             />
                             <span className="text-xs font-semibold text-[#3a352d] leading-snug">
@@ -1316,7 +1019,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                               key={wIdx}
                               style={{ touchAction: "none" }}
                               onPointerDown={(e) => {
-                                if (!canAdvance && !isUsed) {
+                                if (!canAdvance) {
                                   startPointerDrag(e, "fill_in_the_blank", word, word);
                                 }
                               }}
@@ -1328,7 +1031,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                               }}
                               className={`px-3 py-1.5 rounded-lg zqp-papercut-card zqp-draggable select-none text-xs font-bold transition-all ${
                                 isUsed
-                                  ? "opacity-40 border-gray-300 bg-gray-100 cursor-default"
+                                  ? "bg-[#edf7f4] border-[#bbd1cd] text-[#1b5c53]"
                                   : "text-[#1b5c53] hover:border-[#247a6d]"
                               }`}
                             >
@@ -1347,29 +1050,24 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                 {currentStation.type === "single_choice" && currentStation.options && (
                   <div className="space-y-2">
                     <div className="space-y-1.5">
-                      {currentStation.options.map((opt, idx) => {
-                        const isSelected = selectedOptionIdx === idx;
-                        return (
+                      {currentStation.options.map((opt, idx) => (
                           <label
                             key={idx}
-                            className={`zqp-papercut-card flex items-start gap-2.5 p-2 sm:p-2.5 cursor-pointer ${
-                              isSelected ? "zqp-papercut-selected" : ""
-                            } ${canAdvance ? "locked pointer-events-none" : ""}`}
+                            className={`zqp-papercut-card flex items-start gap-2.5 p-2 sm:p-2.5 cursor-pointer  ${canAdvance ? "locked pointer-events-none" : ""}`}
                           >
                             <input
                               type="radio"
                               name={sizing ? undefined : "sc-option"}
                               disabled={canAdvance}
-                              checked={isSelected}
-                              onChange={() => setSelectedOptionIdx(idx)}
+                              checked={false}
+                              onChange={() => submit(idx)}
                               className="mt-0.5 text-[#247a6d] focus:ring-[#247a6d]"
                             />
                             <span className="text-xs font-medium text-[#3a352d] leading-snug">
                               {opt.text}
                             </span>
                           </label>
-                        );
-                      })}
+                      ))}
                     </div>
                   </div>
                 )}
@@ -1382,134 +1080,25 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
                     {(() => {
                       const scenario = currentStation.branchingScenario;
                       const nodes = scenario.nodes || {};
-                      const currentNode = nodes[branchingCurrentNodeId] || nodes[scenario.rootNodeId] || Object.values(nodes)[0];
+                      const currentNode = nodes[branchingCurrentNodeId || ""] || nodes[scenario.rootNodeId] || Object.values(nodes)[0];
 
-                      if (!currentNode) {
-                        return <div className="text-xs text-slate-500">Szenariodaten nicht verfügbar.</div>;
-                      }
-
-                      const lastHistory = previousChoice;
-
+                      if (!currentNode) return <p>Für diese Station sind keine Entscheidungen hinterlegt.</p>;
                       return (
-                        <div className="space-y-3">
-                          {/* Phasen-Indikator / Breadcrumbs */}
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#1b5c53] pb-1 border-b border-[#e2ddd5]">
-                            <span className="px-2 py-0.5 rounded bg-[#e3eeec] border border-[#bbd1cd]">
-                              {currentNode.sceneTitle || "Szene " + depth}
-                            </span>
-                            <span className="text-[#6e6c70] text-[10px]">
-                              (Schritt {depth} {scenario.depthMode === "deep_3_steps" ? "von 3" : "von 2"})
-                            </span>
-                          </div>
-
-                          {/* Vorherige Wahl & Konsequenz-Zusammenfassung (falls in Folgeszene) */}
-                          {lastHistory && !branchingIsCompleted && (
-                            <div className={`p-2.5 rounded-xl border text-xs space-y-1 ${
-                              lastHistory.isOptimal
-                                ? "bg-emerald-50/70 border-emerald-300 text-emerald-950"
-                                : "bg-amber-50/70 border-amber-300 text-amber-950"
-                            }`}>
-                              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wide">
-                                <span>{lastHistory.isOptimal ? "🌿 Deeskalierende Reaktion" : "⚡ Zugespitzte Reaktion"}</span>
-                                <span className="text-[10px] opacity-80">Konsequenz</span>
-                              </div>
-                              <p className="text-[11px] font-medium leading-snug">
-                                {lastHistory.consequenceText}
-                              </p>
-                              {lastHistory.zqpAdvice && (
-                                <p className="text-[10px] opacity-90 pt-0.5 border-t border-black/10">
-                                  💡 <strong>ZQP-Tipp:</strong> {lastHistory.zqpAdvice}
-                                </p>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Aktuelle Szene / Situation */}
-                          {!branchingIsCompleted && (
-                            <div className="bg-[#f3f8f7] border-l-4 border-[#247a6d] p-3 rounded-r-xl">
-                              <p className="text-xs text-[#3a352d] leading-relaxed font-medium">
-                                {currentNode.situationDescription}
-                              </p>
-                            </div>
-                          )}
-
-                          {/* Handlungsmöglichkeiten / Choices */}
-                          {!branchingIsCompleted && (
-                            <div className="space-y-2 pt-1">
-                              <p className="text-[11px] font-bold text-[#1b5c53] uppercase tracking-wide">
-                                Wie reagieren Sie in dieser Situation?
-                              </p>
-                              <div className="space-y-1.5">
-                                {(currentNode.choices || []).map((choice, cIdx) => {
-                                  const letters = ["A", "B", "C", "D"];
-                                  const isSelected = branchingSelectedChoiceId === choice.id;
-
-                                  return (
-                                    <button
-                                      key={choice.id || cIdx}
-                                      type="button"
-                                      disabled={canAdvance}
-                                      onClick={() => handleSelectBranchingChoice(choice)}
-                                      className={`w-full text-left p-2.5 sm:p-3 rounded-xl border transition-all flex items-start gap-2.5 cursor-pointer ${
-                                        isSelected
-                                          ? "zqp-papercut-selected border-[#247a6d] bg-[#f3f8f7]"
-                                          : "zqp-papercut-card hover:border-[#247a6d] hover:bg-[#f3f8f7]/40"
-                                      } ${canAdvance ? "locked pointer-events-none" : ""}`}
-                                    >
-                                      <span className="w-5 h-5 rounded-full bg-[#e3eeec] border border-[#bbd1cd] text-[#1b5c53] font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
-                                        {letters[cIdx] || (cIdx + 1)}
-                                      </span>
-                                      <div className="flex-1">
-                                        <span className="text-xs font-semibold text-[#3a352d] leading-snug block">
-                                          {choice.text}
-                                        </span>
-                                      </div>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          )}
-
-                          {/* Abschluss & Reflexions-Ansicht */}
-                          {branchingIsCompleted && (
-                            <div className="p-4 bg-[#f3f8f7] border-2 border-[#247a6d] rounded-2xl space-y-3">
-                              <div className="flex items-center gap-2 text-[#1b5c53]">
-                                <span className="w-6 h-6 rounded-full bg-[#247a6d] text-white flex items-center justify-center font-bold text-xs">
-                                  ✓
-                                </span>
-                                <h4 className="font-bold text-xs">
-                                  Fallbeispiel durchgespielt • ZQP-Fachbegründung
-                                </h4>
-                              </div>
-
-                              <div className="space-y-1.5">
-                                <p className="text-xs text-[#3a352d] leading-relaxed">
-                                  {scenario.zqpSummaryAdvice || currentStation.zqpRationale}
-                                </p>
-                              </div>
-
-                              <div className="pt-2 border-t border-[#bbd1cd]/70 flex items-center justify-between">
-                                <button
-                                  type="button"
-                                  onClick={handleResetBranchingScenario}
-                                  className="px-3 py-1.5 rounded-lg border border-[#bbd1cd] bg-white hover:bg-[#e3eeec] text-xs font-semibold text-[#1b5c53] flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer"
-                                  title="Dieses Szenario von Anfang an mit anderen Entscheidungen wiederholen"
-                                >
-                                  <RotateCcw className="w-3.5 h-3.5 text-[#247a6d]" />
-                                  <span>Anderen Handlungsweg ausprobieren</span>
-                                </button>
-                                <span className="text-[11px] text-[#6e6c70] font-medium">
-                                  Gelöst ✓
-                                </span>
-                              </div>
-                            </div>
-                          )}
+                        <div className="space-y-2">
+                          <p className="text-[11px] font-bold text-[#1b5c53]">Schritt {depth} · {currentNode.sceneTitle}</p>
+                          <div className="zqp-papercut-card p-3 text-xs">{currentNode.situationDescription}</div>
+                          {currentNode.choices.map((choice, i) => (
+                            <button key={choice.id} type="button" onClick={() => submit(choice.id)}
+                              className="zqp-papercut-card w-full text-left p-2.5 sm:p-3 flex items-start gap-2.5 text-xs font-semibold">
+                              <span className="font-bold text-[#1b5c53]">{String.fromCharCode(65 + i)}</span>{choice.text}
+                            </button>
+                          ))}
                         </div>
                       );
                     })()}
                   </div>
                 )}
+                </>}
               </div>
             )}
 
@@ -1517,7 +1106,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
             {completed && (
               <div className="flex-1 flex flex-col items-center text-center p-2 sm:p-3">
                 {(() => {
-                  const solvedCount = Object.values(stationResults).filter((v) => v === "solved").length;
+                  const solvedCount = stationResults.filter((v) => v === "solved").length;
                   const totalCount = quiz.stations.length;
                   const percentage = totalCount > 0 ? Math.round((solvedCount / totalCount) * 100) : 0;
 
@@ -1638,106 +1227,19 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
               </div>
             ) : (
               <>
-                {currentStation?.type !== "myth_fact" && <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleRevealSolution}
-                    disabled={canAdvance || completed}
-                    className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg border border-[#bbd1cd] text-[#1b5c53] hover:bg-[#f3f8f7] flex items-center gap-1 disabled:opacity-40 transition-colors"
-                    title="Lösung für diese Station aufdecken"
-                  >
-                    <Lightbulb className="w-3.5 h-3.5 text-amber-600" />
-                    <span>Lösung anzeigen</span>
-                  </button>
-
-                  {/* Drawer reopen toggle button if drawer was closed */}
-                  {showReopen && (
-                    <button
-                      type="button"
-                      onClick={() => setIsDrawerOpen(true)}
-                      className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-[#e3eeec] text-[#1b5c53] hover:bg-[#bbd1cd] flex items-center gap-1 transition-colors"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-[#247a6d]" />
-                      <span>Erklärung ansehen</span>
-                    </button>
-                  )}
-                </div>}
-
                 <div className="flex items-center justify-end gap-2 ml-auto">
-                  {currentStation?.type === "ordering" && !canAdvance && (
-                    <button
-                      type="button"
-                      onClick={handleCheckOrder}
-                      style={{ backgroundColor: activeTheme.colors.primary }}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg text-white shadow-sm transition-colors hover:brightness-110"
-                    >
-                      Reihenfolge prüfen
+                  {!canAdvance && currentStation?.type === "ordering" ? (
+                    <button type="button" className="zqp-primary-action" onClick={() => submit(orderedList.map(step => step.id))}>Reihenfolge prüfen</button>
+                  ) : !canAdvance && currentStation?.type === "checklist" ? (
+                    <button type="button" className="zqp-primary-action"
+                      disabled={!checkedItemIds.length && currentStation.checklistItems?.some(item => item.isCorrect)}
+                      onClick={() => submit(checkedItemIds)}>Auswahl prüfen</button>
+                  ) : (
+                    <button type="button" className="zqp-primary-action" disabled={!canAdvance} onClick={handleNextStation}>
+                      <span>{more && currentStation ? continuationLabel(currentStation.type) : stationActionLabel(quiz, currentStationIdx)}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   )}
-
-                  {currentStation?.type === "comparison" && !canAdvance && (
-                    <button
-                      type="button"
-                      disabled={!selectedScenarioId}
-                      onClick={handleCheckComparison}
-                      style={{ backgroundColor: activeTheme.colors.primary }}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg text-white shadow-sm disabled:opacity-40 transition-colors hover:brightness-110"
-                    >
-                      Szenario prüfen
-                    </button>
-                  )}
-
-                  {currentStation?.type === "checklist" && !canAdvance && (
-                    <button
-                      type="button"
-                      disabled={checkedItemIds.length !== 3}
-                      onClick={handleCheckChecklist}
-                      style={{ backgroundColor: activeTheme.colors.primary }}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg text-white shadow-sm disabled:opacity-40 transition-colors hover:brightness-110"
-                    >
-                      Checkliste prüfen
-                    </button>
-                  )}
-
-                  {currentStation?.type === "fill_in_the_blank" && !canAdvance && (
-                    <button
-                      type="button"
-                      disabled={Object.keys(filledBlanks).length < (currentStation.fillInBlanks?.length || 2)}
-                      onClick={handleCheckFillIn}
-                      style={{ backgroundColor: activeTheme.colors.primary }}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg text-white shadow-sm disabled:opacity-40 transition-colors hover:brightness-110"
-                    >
-                      Lösung prüfen
-                    </button>
-                  )}
-
-                  {currentStation?.type === "single_choice" && !canAdvance && (
-                    <button
-                      type="button"
-                      disabled={selectedOptionIdx === null}
-                      onClick={handleCheckChoice}
-                      style={{ backgroundColor: activeTheme.colors.primary }}
-                      className="text-xs font-semibold px-3 py-1.5 rounded-lg text-white shadow-sm disabled:opacity-40 transition-colors hover:brightness-110"
-                    >
-                      Antwort prüfen
-                    </button>
-                  )}
-
-                  {/* Next station button */}
-                  <button
-                    type="button"
-                    onClick={handleNextStation}
-                    disabled={!canAdvance && !(currentStation?.type === "myth_fact" && (mythFactChoice !== null || !currentStation.mythFactItems?.length))}
-                    style={{ backgroundColor: activeTheme.colors.primary }}
-                    className="text-xs font-semibold px-3 py-1.5 rounded-lg text-white shadow-sm disabled:opacity-40 flex items-center gap-1 transition-colors hover:brightness-110"
-                  >
-                    <span>
-                      {currentStation?.type === "myth_fact" && mythIndex + 1 < (currentStation.mythFactItems?.length || 0)
-                        ? "Nächste Aussage"
-                        : stationActionLabel(quiz, currentStationIdx)}
-                    </span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
                 </div>
               </>
             )}
@@ -1746,104 +1248,20 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
     );
   }
 
-  function renderDrawer(feedback: FeedbackState, currentStationIdx: number, canAdvance: boolean) {
-    return (
-          <div
-            style={{ borderTopColor: activeTheme.colors.primary }}
-            className="zqp-feedback-drawer bg-[#fdfcf9] border-t-2 shadow-2xl z-20 flex flex-col"
-          >
-            {/* Drawer Header */}
-            <div className="bg-[#f2ede4] border-b border-[#bbd1cd] px-4 py-2 flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-2">
-                {feedback.type === "correct" ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                ) : feedback.type === "revealed" ? (
-                  <Lightbulb className="w-4 h-4 text-amber-600" />
-                ) : (
-                  <XCircle className="w-4 h-4 text-rose-600" />
-                )}
-                <span className="text-xs font-bold text-[#1b5c53]">
-                  {feedback.title}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setIsDrawerOpen(false)}
-                className="text-[11px] font-bold text-[#6e6c70] hover:text-[#1b5c53] px-2 py-0.5 rounded hover:bg-[#e3eeec] transition-colors"
-                title="Erklärung schließen und Spielfeld betrachten"
-              >
-                {quiz.customLabels?.feedbackCloseLabel || "Ansicht ansehen ✕"}
-              </button>
-            </div>
-
-            {/* Drawer Content */}
-            <div className="p-3 sm:p-4 text-xs text-[#444] space-y-2.5 flex-1">
-              <div className="bg-[#faf8f5] p-2.5 rounded-lg border border-[#e2ddd5]">
-                <span className="font-bold text-[#1b5c53] block text-[11px] mb-0.5">
-                  {quiz.customLabels?.feedbackWhyLabel || "Warum richtig / Warum falsch:"}
-                </span>
-                <p className="text-[11px] leading-relaxed text-[#3a352d]">
-                  {feedback.selectionExplanation}
-                </p>
-              </div>
-
-              <div className="bg-[#edf7f4] p-2.5 rounded-lg border border-[#bbd1cd]">
-                <span className="font-bold text-[#1b5c53] block text-[11px] mb-0.5">
-                  {quiz.customLabels?.feedbackKnowledgeLabel || "ZQP-Praxiswissen:"}
-                </span>
-                <p className="text-[11px] leading-relaxed text-[#1b5c53]">
-                  {feedback.zqpBackground}
-                </p>
-              </div>
-            </div>
-
-            {/* Drawer Actions */}
-            <div className="bg-white border-t border-[#bbd1cd] p-2.5 flex items-center justify-end gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleNextStation}
-                disabled={!canAdvance}
-                style={{ backgroundColor: activeTheme.colors.primary }}
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg text-white shadow-sm disabled:opacity-40 flex items-center gap-1 transition-colors hover:brightness-110"
-              >
-                <span>
-                  {stationActionLabel(quiz, currentStationIdx)}
-                </span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-    );
-  }
-
-  const measurements = useMemo(() => quiz.stations.map((station, index) => {
-    const feedbacks = stationFeedbacks(station);
-    const canRetry = feedbacks.some(view => view.type === "incorrect");
-    function measure(layout: StationLayout, showReopen: boolean, canAdvance = false) {
+  const measurements = useMemo(() => quiz.stations.map((station, index) =>
+    stationLayouts(station, catalogs[index]).map((layout, i) => {
+      const feedback = layout.answerKey !== undefined ? catalogs[index][layout.answerKey][layout.correct ? "right" : "wrong"] || null : null;
       const item = station.mythFactItems?.[layout.mythIndex || 0];
-      const choice = item && layout.correct !== undefined ? (layout.correct ? item.isFact : !item.isFact) : null;
-      const assignments: Record<string, "do" | "dont"> = {};
-      if (layout.assignedBucket) for (const it of station.bucketSortItems || []) assignments[it.id] = layout.assignedBucket;
-      return renderBody({ currentStation: station, currentStationIdx: index, completed: false,
-        canAdvance, showReopen, mythIndex: layout.mythIndex || 0, mythFactChoice: choice,
+      return <React.Fragment key={i}>{renderBody({
+        currentStation: station, currentStationIdx: index, completed: false, canAdvance: Boolean(feedback),
+        feedback, mythIndex: layout.mythIndex || 0, mythFactChoice: item && feedback ? (feedback.correct ? item.isFact : !item.isFact) : null,
         orderedList: station.orderingSteps || [], shuffledSolutions: station.matchingPairs || [],
-        matchedIds: layout.matched ? (station.matchingPairs || []).map(p => p.id) : [],
-        filledBlanks: Object.fromEntries((station.fillInBlanks || []).map(b => [b.id, layout.blankWord || ""])),
-        bucketAssignments: assignments, branchingCurrentNodeId: layout.nodeId || station.branchingScenario?.rootNodeId || "",
-        branchingIsCompleted: Boolean(layout.branchComplete),
-        previousChoice: layout.previousChoice, depth: layout.depth || 1 }, true);
-    }
-    return <React.Fragment key={index}>
-      {stationLayouts(station).map((layout, i) => (
-        <React.Fragment key={i}>
-          {measure(layout, canRetry)}
-          {!canRetry && feedbacks.length > 0 && measure(layout, true, true)}
-        </React.Fragment>
-      ))}
-      {feedbacks.map((feedback, i) => <React.Fragment key={i}>{renderDrawer(feedback, index, false)}</React.Fragment>)}
-    </React.Fragment>;
-  }), [quiz, activeThemeId]);
+        matchedIds: layout.matchedExcept ? (station.matchingPairs || []).filter(p => p.id !== layout.matchedExcept).map(p => p.id) : [],
+        filledBlanks: Object.fromEntries((station.fillInBlanks || []).map(b => [b.id, b.id === layout.emptyBlank ? "" : layout.blankWord || ""])),
+        bucketAssignments: {}, branchingCurrentNodeId: layout.nodeId || station.branchingScenario?.rootNodeId,
+        depth: layout.depth || 1, more: Boolean(layout.more),
+      }, true)}</React.Fragment>;
+    })), [quiz, catalogs, activeThemeId]);
 
   return (
     <div className="flex flex-col min-h-full">
@@ -2131,6 +1549,7 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
       {/* Main Responsive Quiz Viewport with STABLE HEIGHT & ZERO SCROLLBARS */}
       <div className="flex justify-center items-start my-auto py-1 px-1 shrink-0">
         <div
+          ref={player}
           id="zqp-game-root"
           style={{
             ...(themeCssVars as React.CSSProperties),
@@ -2173,7 +1592,6 @@ export const QuizPreview: React.FC<QuizPreviewProps> = ({
           <div className="zqp-screen-stack">
             <div className="zqp-measurements" inert aria-hidden="true">{measurements}</div>
             {renderBody(live)}
-            {isDrawerOpen && feedback && !completed && renderDrawer(feedback, currentStationIdx, canAdvance)}
           </div>
         </div>
       </div>

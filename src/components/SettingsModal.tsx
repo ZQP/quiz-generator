@@ -670,26 +670,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
 
-              {/* Rückmeldungen & Drawer */}
+              {/* Rückmeldungen */}
               <div className="p-4 rounded-xl bg-[#f2f7f6] border border-[#bbd1cd] space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-[#1b5c53] flex items-center gap-1.5">
-                  <MessageSquare className="w-3.5 h-3.5" /> Rückmeldungen & Auswertung (Drawer)
+                  <MessageSquare className="w-3.5 h-3.5" /> Rückmeldungen und Navigation
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   <div>
                     <label className="block text-[11px] font-semibold text-[#1b5c53] mb-1">
-                      Schließen-Button (z. B. "Ansicht ansehen")
-                    </label>
-                    <input
-                      type="text"
-                      value={defaultLabels.feedbackCloseLabel}
-                      onChange={(e) => setDefaultLabels({ ...defaultLabels, feedbackCloseLabel: e.target.value })}
-                      className="w-full rounded-lg border border-[#bbd1cd] p-2 text-xs bg-white focus:ring-1 focus:ring-[#247a6d] outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#1b5c53] mb-1">
-                      Warum-Abschnitt ("Warum richtig / falsch")
+                      Überschrift für die Begründung
                     </label>
                     <input
                       type="text"
@@ -700,12 +689,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-[#1b5c53] mb-1">
-                      Wissens-Abschnitt ("ZQP-Praxiswissen")
+                      Überschrift für die richtige Lösung
                     </label>
                     <input
                       type="text"
-                      value={defaultLabels.feedbackKnowledgeLabel}
-                      onChange={(e) => setDefaultLabels({ ...defaultLabels, feedbackKnowledgeLabel: e.target.value })}
+                      value={defaultLabels.feedbackSolutionLabel || ""}
+                      onChange={(e) => setDefaultLabels({ ...defaultLabels, feedbackSolutionLabel: e.target.value })}
                       className="w-full rounded-lg border border-[#bbd1cd] p-2 text-xs bg-white focus:ring-1 focus:ring-[#247a6d] outline-none"
                     />
                   </div>

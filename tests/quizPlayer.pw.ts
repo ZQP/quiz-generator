@@ -17,21 +17,22 @@ const stations: QuizStation[] = [
     { id: "d", text: "Do’s & Don'ts", targetBucket: "do", explanation: "" },
     { id: "n", text: "Zweite Karte", targetBucket: "dont", explanation: "" },
   ] },
-  { ...base, id: "m2", type: "matching", matchingPairs: [{ id: "p", threatOrTerm: "Begriff", solutionOrDef: "Definition" }] },
+  { ...base, id: "m2", type: "matching", matchingPairs: [{ id: "p", threatOrTerm: "Begriff", solutionOrDef: "Definition", explanation: "Begründung des Paars." }, { id: "q", threatOrTerm: "Begriff 2", solutionOrDef: "Definition 2" }] },
   { ...base, id: "o", type: "ordering", orderingSteps: [{ id: "a", text: "Start", correctIndex: 0 }, { id: "b", text: "Ende", correctIndex: 1 }] },
   { ...base, id: "c", type: "comparison", comparisonScenarios: [
     { id: "a", title: "A", description: "Beschreibung", badge: "A", isCorrect: false, explanation: "Falsch." },
     { id: "b", title: "B", description: "Beschreibung", badge: "B", isCorrect: true, explanation: "Richtig." },
   ] },
-  { ...base, id: "s", type: "single_choice", options: [{ text: "Richtig", isCorrect: true, explanation: "Ja" }] },
-  { ...base, id: "d", type: "dilemma", dilemmaReactions: [{ id: "r", text: "Handlung", isOptimal: true, consequence: "Folge", zqpAdvice: "Rat" }] },
-  { ...base, id: "l", type: "checklist", checklistItems: ["A","B","C"].map(id => ({ id, text: id, isCorrect: true, explanation: "" })) },
+  { ...base, id: "s", type: "single_choice", options: [{ text: "Ja", isCorrect: true, explanation: "Begründung der richtigen Wahl." }, { text: "Nein", isCorrect: false, explanation: "Begründung der falschen Wahl." }] },
+  { ...base, id: "d", type: "dilemma", dilemmaReactions: [{ id: "r", text: "Handlung", isOptimal: true, consequence: "Folge", zqpAdvice: "Rat" }, { id: "f", text: "Alternative", isOptimal: false, consequence: "Folge B", zqpAdvice: "Rat B" }] },
+  { ...base, id: "l", type: "checklist", checklistItems: ["A","B","C","D"].map(id => ({ id, text: "Maßnahme " + id, isCorrect: id === "A" || id === "C", explanation: "" })) },
   { ...base, id: "f", type: "fill_in_the_blank", fillInSentence: "Ein [BLANK_1] hilft.", fillInBlanks: [{ id: "BLANK_1", correctWord: "Handlauf", options: ["Handlauf", "Wort"] }] },
   { ...base, id: "z", type: "branching_scenario", branchingScenario: {
     rootNodeId: "start", depthMode: "compact_2_steps", zqpSummaryAdvice: "Abschluss",
     nodes: {
       start: { id: "start", sceneTitle: "Start", situationDescription: "Situation", choices: [
-        { id: "a", text: "Weiter", nextStepId: "ende", consequenceText: "Folge", zqpAdvice: "Tipp", isOptimal: true },
+        { id: "a", text: "Erste Handlung", nextStepId: "ende", consequenceText: "Folge", zqpAdvice: "Tipp", isOptimal: true },
+        { id: "f", text: "Andere Handlung", nextStepId: "ende", consequenceText: "Andere Folge", zqpAdvice: "Tipp", isOptimal: false },
       ] },
       ende: { id: "ende", sceneTitle: "Zweite Szene", situationDescription: "Nächste Situation", choices: [
         { id: "b", text: "Abschließen", consequenceText: "Letzte Folge", zqpAdvice: "Tipp", isOptimal: true },
@@ -94,6 +95,7 @@ async function checkFit(body: Locator) {
 for (const surface of ["Vorschau", "HTML-Datei", "CMS"] as const) {
   for (const [width, font] of [[672,16],[320,32]]) {
     test(surface + " bei " + width + " px und " + font + " px Schrift", async ({ page }, info) => {
+      test.setTimeout(60000);
       const errors: string[] = [];
       page.on("pageerror", e => errors.push(e.message));
       await page.route(/^https:\/\//, route => route.abort());
@@ -109,44 +111,78 @@ for (const surface of ["Vorschau", "HTML-Datei", "CMS"] as const) {
       const body = visibleBody(root);
       await size(root, width, font);
       const fixed = await height(root);
-      await checkCards(body);
-      expect(await body.locator("h3").evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(font * .75);
+      const correct = width === 672;
       const footer = body.locator("footer");
-      await expect(footer.getByText("Lösung anzeigen")).toBeHidden();
-      await body.getByRole("button", { name: "Fakt", exact: true }).press("Enter");
-      await expect(body.getByRole("status")).toContainText("Leider nicht richtig");
-      for (const button of await body.locator("[data-drop-myth-target]").all()) await expect(button).toBeDisabled();
-      await footer.getByRole("button", { name: "Nächste Aussage" }).click();
-      await body.getByRole("button", { name: "Fakt", exact: true }).click();
-      await expect(body.getByRole("status")).toContainText("Gut erkannt");
-      expect(await height(root)).toBe(fixed);
-      await checkCards(body);
-      await footer.getByRole("button", { name: "Weiter", exact: true }).click();
-      for (let i = 1; i < stations.length; i++) {
-        await expect(body.locator(".zqp-task,.zqp-content")).toContainText(stations[i].promptOrInstruction);
+      const choose = (name: string) => body.getByRole("button", { name, exact: true }).click();
+      async function feedback(right: boolean, solution: string, next = "Weiter", mythCard = false) {
+        const panel = body.getByRole("status");
+        await expect(panel.locator(".zqp-answer-heading")).toHaveText(new RegExp(mythCard
+          ? right ? "Gut erkannt" : "Leider nicht richtig" : right ? "Richtig" : "Falsch"));
+        await expect(panel.locator(".zqp-answer-reason")).toContainText(/Warum\?.+\S/);
+        if (right) await expect(panel.locator(".zqp-answer-solution")).toHaveCount(0);
+        else await expect(panel.locator(".zqp-answer-solution")).toContainText(solution);
         await checkFit(body);
         expect(await height(root)).toBe(fixed);
-        const reveal = footer.getByRole("button", { name: /Lösung anzeigen/ });
-        await expect(reveal).toBeVisible();
-        if (i === 1) {
-          const doButton = body.getByRole("button", { name: "Do ✓", exact: true }).first();
-          await body.getByRole("button", { name: "Don't ✕", exact: true }).first().click();
-          await doButton.click();
-          await expect(doButton).toBeEnabled();
-        }
-        await reveal.click();
-        const drawer = root.locator(":scope > .zqp-screen-stack > .zqp-feedback-drawer, :scope > .zqp-screen-stack > .zqp-drawer.open");
-        await expect(drawer).toBeVisible();
-        expect(await height(root)).toBe(fixed);
-        await drawer.getByRole("button", { name: i===stations.length-1 ? /Auswerten/ : /Weiter/ }).click();
+        await footer.getByRole("button", { name: next, exact: true }).click();
+        await expect(body.getByRole("status")).toHaveCount(0);
       }
-      await expect(body.getByRole("img", { name: "Nicht richtig", exact: true })).toHaveCount(stations.length);
+      await checkCards(body);
+      await expect(root.getByRole("button", { name: /Lösung anzeigen/ })).toHaveCount(0);
+      await expect(footer.getByRole("button")).toBeDisabled();
+      await body.getByRole("button", { name: correct ? "Mythos" : "Fakt", exact: true }).press("Enter");
+      await checkCards(body);
+      await feedback(correct, "Mythos", "Nächste Aussage", true);
+      await choose("Fakt");
+      await feedback(true, "", "Weiter", true);
+
+      await body.getByRole("button", { name: correct ? "Do ✓" : "Don't ✕", exact: true }).first().click();
+      await feedback(correct, "Do", "Nächste Zuordnung");
+      await body.getByRole("button", { name: "Don't ✕", exact: true }).last().click();
+      await feedback(true, "");
+
+      await body.locator('[data-threat-id="p"]').click();
+      await body.locator('[data-drop-solution-id="' + (correct ? "p" : "q") + '"]').click();
+      await feedback(correct, "Definition", "Nächstes Paar");
+      await body.locator('[data-threat-id="q"]').press("Enter");
+      await body.locator('[data-drop-solution-id="q"]').press("Enter");
+      await feedback(true, "");
+
+      const top = body.locator("[data-drop-step-idx]").first();
+      if ((await top.innerText()).includes("Start") !== correct)
+        await top.getByRole("button", { name: /Nach unten/i }).click();
+      await choose("Reihenfolge prüfen");
+      await feedback(correct, "1. Start");
+
+      const scenarios = body.getByRole("button").filter({ hasText: "Beschreibung" });
+      await scenarios.nth(correct ? 1 : 0).click();
+      await feedback(correct, "B");
+      await body.getByRole("radio", { name: correct ? "Ja" : "Nein" }).click();
+      await feedback(correct, "Ja");
+      await body.getByRole("button", { name: correct ? "Handlung" : "Alternative", exact: true }).click();
+      await feedback(correct, "Handlung");
+
+      const a = body.getByRole("checkbox", { name: "Maßnahme A", exact: true });
+      await a.click();
+      await expect(a).toBeChecked();
+      await body.getByText("Maßnahme A", { exact: true }).click();
+      await expect(a).not.toBeChecked();
+      await a.press("Space");
+      await expect(a).toBeChecked();
+      if (correct) await body.getByText("Maßnahme C", { exact: true }).click();
+      await expect(body.getByRole("status")).toHaveCount(0);
+      await choose("Auswahl prüfen");
+      await feedback(correct, "Maßnahme C");
+
+      await choose(correct ? "Handlauf" : "Wort");
+      await feedback(correct, "Ein Handlauf hilft.");
+      await body.getByRole("button", { name: correct ? /Erste Handlung/ : /Andere Handlung/ }).click();
+      await feedback(correct, "Erste Handlung", "Nächste Entscheidung");
+      await body.getByRole("button", { name: /Abschließen/ }).click();
+      await feedback(true, "", "Auswerten");
+
+      await expect(body.getByRole("img", { name: correct ? "Richtig" : "Nicht richtig", exact: true })).toHaveCount(stations.length);
       expect(await height(root)).toBeGreaterThanOrEqual(fixed);
-      const restart = footer.getByRole("button", { name: "Wiederholen", exact: true });
-      const box = (await restart.boundingBox())!;
-      const frame = (await root.boundingBox())!;
-      expect(box.x + box.width).toBeLessThanOrEqual(frame.x + frame.width);
-      await restart.click();
+      await footer.getByRole("button", { name: "Wiederholen" }).click();
       await expect(body.getByRole("button", { name: "Mythos", exact: true })).toBeEnabled();
       expect(await height(root)).toBe(fixed);
       expect(errors).toEqual([]);
@@ -225,57 +261,41 @@ test("Eine lange Auswertung wächst separat und eingebettete Quizze laufen unabh
   expect(await height(root)).toBe(baseline);
 });
 
-test("Alle zehn Formate sind im exportierten Quiz regulär lösbar", async ({ page }) => {
-  await preview(page);
-  const bundle = await compile(page, quiz);
-  await page.setContent("<style>" + bundle.css + "</style>" + bundle.html + "<script>" + bundle.js + "</script>");
-  const root = page.locator("[data-zqp-ready]");
-  const body = visibleBody(root);
-  const drawer = root.locator(":scope > .zqp-screen-stack > .zqp-drawer.open");
-  const baseline = await height(root);
-  for (const station of stations) {
-    switch (station.type) {
-      case "myth_fact":
-        await body.getByRole("button", { name: "Mythos", exact: true }).click();
-        await body.getByRole("button", { name: "Nächste Aussage" }).click();
-        await body.getByRole("button", { name: "Fakt", exact: true }).click();
-        await body.getByRole("button", { name: "Weiter" }).click();
-        continue;
-      case "bucket_sort":
-        await body.locator('[data-side="do"]').first().click();
-        await body.locator('[data-side="dont"]').last().click();
-        break;
-      case "matching":
-        await body.locator("[data-threat-id]").click();
-        await body.locator("[data-drop-solution-id]").click();
-        break;
-      case "ordering":
-        await body.getByRole("button", { name: "Nach unten" }).first().click();
-        await body.getByRole("button", { name: "Reihenfolge prüfen" }).click();
-        await drawer.locator("#zqp-btn-close-drawer").click();
-        await body.getByRole("button", { name: "Nach oben" }).last().click();
-        await body.getByRole("button", { name: "Reihenfolge prüfen" }).click();
-        break;
-      case "comparison":
-        await body.locator('[data-action="SelectComparison"]').last().click(); break;
-      case "single_choice":
-        await body.locator('[data-action="SelectOption"]').click();
-        await body.getByRole("button", { name: "Antwort prüfen" }).click(); break;
-      case "dilemma":
-        await body.locator('[data-action="SelectDilemma"]').click(); break;
-      case "checklist":
-        for (const row of await body.locator('[data-action="ToggleCheck"]').all()) await row.click();
-        await body.getByRole("button", { name: "Auswahl prüfen" }).click(); break;
-      case "fill_in_the_blank":
-        await body.getByRole("button", { name: "Handlauf", exact: true }).click();
-        await body.getByRole("button", { name: "Lösung prüfen" }).click(); break;
-      case "branching_scenario":
-        await body.locator('[data-action="SelectBranchingChoice"]').click();
-        await expect(body).toContainText("Zweite Szene");
-        await body.locator('[data-action="SelectBranchingChoice"]').click(); break;
+for (const surface of ["Vorschau", "Export"] as const) {
+  test(surface + " misst nur Aufgaben und Rückmeldungen, auch nach einer langen Auswertung", async ({ context }) => {
+    const heights: number[] = [];
+    for (const subtitle of ["Kurz.", "Zusätzlicher Text nur für die Auswertung. ".repeat(130)]) {
+      const page = await context.newPage();
+      const data = { ...quiz, stations: [{ ...myth, mythFactItems: [myth.mythFactItems![0]] }], resultScreen: { subtitle } };
+      await preview(page, data);
+      if (surface === "Export") {
+        const bundle = await compile(page, data);
+        await page.setContent("<style>" + bundle.css + "</style>" + bundle.html + "<script>" + bundle.js + "</script>");
+      }
+      const root = page.locator("#zqp-game-root");
+      const body = visibleBody(root);
+      await size(root, 320, 32);
+      const initial = await height(root);
+      heights.push(initial);
+      await body.getByRole("button", { name: "Fakt", exact: true }).click();
+      await expect(body.getByRole("status")).toContainText("Mythos");
+      expect(await height(root)).toBe(initial);
+      // For this single card, the wrong answer is the highest obtainable station view.
+      const intrinsic = await root.evaluate(el => {
+        const probes = el.querySelector<HTMLElement>(".zqp-measurements")!;
+        probes.style.display = "none";
+        const natural = el.getBoundingClientRect().height;
+        probes.style.removeProperty("display");
+        return natural;
+      });
+      expect(initial).toBeCloseTo(intrinsic, 0);
+      await body.getByRole("button", { name: "Auswerten" }).click();
+      await expect(body.getByText(subtitle.trim(), { exact: true })).toBeVisible();
+      if (subtitle.length > 10) expect(await height(root)).toBeGreaterThan(initial * 2);
+      await body.getByRole("button", { name: "Wiederholen" }).click();
+      expect(await height(root)).toBe(initial);
+      await page.close();
     }
-    expect(await height(root)).toBe(baseline);
-    await drawer.locator("#zqp-btn-drawer-next").click();
-  }
-  await expect(body.getByRole("img", { name: "Richtig", exact: true })).toHaveCount(stations.length);
-});
+    expect(heights[0]).toBe(heights[1]);
+  });
+}

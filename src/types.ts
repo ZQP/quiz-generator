@@ -117,6 +117,7 @@ export interface FavoriteStation {
 }
 
 export interface QuizCustomLabels {
+  feedbackSolutionLabel?: string;
   feedbackWhyLabel?: string;       // Default: "Warum richtig / Warum falsch:"
   feedbackKnowledgeLabel?: string; // Default: "ZQP-Praxiswissen:"
   feedbackCloseLabel?: string;     // Default: "Ansicht ansehen ✕"
@@ -151,7 +152,7 @@ export interface QuizStation {
   title: string;
   promptOrInstruction: string;
   zqpRationale: string;
-  solutionExplanation?: string; // Complete solution breakdown for "Lösung anzeigen"
+  solutionExplanation?: string; // Explanation of the right answer after submission
   matchingPairs?: MatchingPair[];
   orderingSteps?: OrderingStep[];
   comparisonScenarios?: ComparisonScenario[];

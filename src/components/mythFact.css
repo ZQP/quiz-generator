@@ -14,3 +14,23 @@
   justify-content: center;
   text-align: center;
 }
+
+.zqp-myth-grid button[data-drop-myth-target="myth"] { color: #881337; }
+.zqp-myth-grid button[data-drop-myth-target="fact"] { color: #064e3b; }
+
+.zqp-answer-feedback {
+  color: #1b5c53; background: #fdfcf9; border-top: 2px solid var(--zqp-primary, #247a6d);
+  font-size: calc(var(--zqp-quiz-em) * .75); line-height: 1.45; text-align: left;
+}
+.zqp-answer-heading {
+  display: flex; gap: .5rem; align-items: center; padding: .5rem 1rem;
+  font-weight: 700; background: #f2ede4; border-bottom: 1px solid #bbd1cd;
+}
+.zqp-right { color: #047857; }
+.zqp-wrong { color: #be123c; }
+.zqp-answer-detail {
+  display: grid; gap: .4rem; margin: .75rem; padding: .625rem;
+  border: 1px solid #bbd1cd; border-radius: .5rem; background: #edf7f4;
+}
+.zqp-answer-solution > p { display: inline; margin-inline-start: .3em; }
+.zqp-answer-solution ul { list-style: disc; padding-inline-start: 1.25rem; }

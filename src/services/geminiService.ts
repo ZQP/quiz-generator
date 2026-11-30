@@ -18,7 +18,8 @@ export const defaultGlossary: GlossaryEntry[] = [
 ];
 
 export const defaultCustomLabels: QuizCustomLabels = {
-  feedbackWhyLabel: "Warum richtig / Warum falsch:",
+  feedbackWhyLabel: "Warum?",
+  feedbackSolutionLabel: "Richtig ist",
   feedbackKnowledgeLabel: "ZQP-Praxiswissen:",
   feedbackCloseLabel: "Ansicht ansehen ✕",
   bucketDoLabel: "Do ✓",
@@ -299,7 +300,7 @@ WICHTIGE REDAKTIONELLE & DESIGN-VORGABEN:
 4. QUIZABLAUF
    - Die App bestimmt den gemeinsamen Rahmen anhand der höchsten Station einschließlich Rückmeldung. Die Webseite steuert die Schriftgröße. Die Auswertung darf mit ihrer Ergebnisliste wachsen.
    - Bei Mythos/Fakt wird jede Aussage einmal zugeordnet. Formuliere pro Aussage einen verständlichen Erklärungstext für die direkte Rückmeldung bei richtiger und falscher Antwort. Die Station zählt als richtig, wenn alle Zuordnungen stimmen.
-   - Bei den anderen Spielformaten stehen die fachliche Rückmeldung und die Funktion „Lösung anzeigen“ zur Verfügung.
+   - Alle Formate bewerten jede abgegebene Antwort sofort als richtig oder falsch. Gib für jede richtige Lösung eine konkrete fachliche Begründung an. Formuliere Auswahlaufgaben ohne Verrat der Lösung vor der Abgabe.
 5. RÜCKGABESCHEMA (reines, valides JSON)
 WICHTIG: Erzeuge KEINEN HTML-, CSS- oder JavaScript-Code im JSON (das Bundle wird vom Compiler lokal erzeugt). Konzentriere dich vollständig auf die fachliche und didaktische Qualität der Stationen (Fragen, Begründungen 'Warum richtig/falsch', ZQP-Rationale).
 {
@@ -315,7 +316,7 @@ WICHTIG: Erzeuge KEINEN HTML-, CSS- oder JavaScript-Code im JSON (das Bundle wir
       "title": "Stationstitel",
       "promptOrInstruction": "Anweisung",
       "zqpRationale": "ZQP-Hintergrundwissen zur Station",
-      "solutionExplanation": "Vollständige Lösungserklärung für Nutzer, die auf 'Lösung anzeigen' klicken",
+      "solutionExplanation": "Fachliche Begründung der richtigen Lösung nach der Antwort",
       "matchingPairs": [
         { "id": "1", "threatOrTerm": "...", "solutionOrDef": "...", "explanation": "Warum dieses Paar zusammengehört" }
       ],

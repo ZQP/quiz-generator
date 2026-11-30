@@ -1,6 +1,8 @@
 import quizRuntime from "./quizRuntime.js?raw";
+import attemptModule from "./stationAttempt.js?raw";
+import { stationFeedback } from "./stationFeedback";
 import mythStyles from "../components/mythFact.css?raw";
-import { mythExplanation, stationActionLabel, stationLayouts } from "./stationLayout";
+import { continuationLabel, stationActionLabel, stationLayouts } from "./stationLayout";
 import { QuizGenerationResult } from "../types";
 import { getThemeById, buildThemeCssVariablesString } from "./themeService";
 
@@ -17,11 +19,11 @@ export function compileQuizToBundle(quiz: QuizGenerationResult): CompiledBundle 
   const targetCount = quiz.stations?.length || 1;
   const actionLabels = (quiz.stations || []).map((_, index) => stationActionLabel(quiz, index));
   const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const stations = quiz.stations || [];
+  const catalogs = stations.map(st => stationFeedback(st, quiz.customLabels));
   const config = {
-    stations: (quiz.stations || []).map(st => st.type === "myth_fact" ? {
-      ...st, mythFactItems: st.mythFactItems?.map(item => ({ ...item, feedbackText: mythExplanation(st, item) })),
-    } : st),
-    layouts: (quiz.stations || []).map(stationLayouts), actionLabels,
+    stations, catalogs, layouts: stations.map((st, i) => stationLayouts(st, catalogs[i])),
+    actionLabels, continuationLabels: stations.map(st => continuationLabel(st.type)),
     labels: quiz.customLabels || {}, result: quiz.resultScreen || {}, summary: quiz.summary || "",
   };
   const activeTheme = getThemeById(quiz.themeId, quiz.customTheme);
@@ -291,102 +293,9 @@ ${themeVarsCss}
   border-color: #247a6d;
 }
 
-/* 5. SLIDE-UP DRAWER */
-#zqp-game-root .zqp-drawer {
-  align-self: end;
-
-  background: #fdfcf9;
-  border-top: 2px solid #247a6d;
-  box-shadow: 0 -10px 25px -5px rgba(0, 0, 0, 0.15);
-  display: none;
-  flex-direction: column;
-  z-index: 20;
-}
-
-#zqp-game-root .zqp-drawer.open {
-  display: flex;
-}
-
-#zqp-game-root .zqp-drawer-correct {
-  border-top-color: #10b981;
-}
-
-#zqp-game-root .zqp-drawer-revealed {
-  border-top-color: #f59e0b;
-}
-
-#zqp-game-root .zqp-drawer-incorrect {
-  border-top-color: #ef4444;
-}
-
-#zqp-game-root .zqp-drawer-header {
-  padding: 0.5rem 1rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #f2ede4;
-  border-bottom: 1px solid #bbd1cd;
-}
-
-#zqp-game-root .zqp-drawer-title {
-  font-size: calc(var(--zqp-quiz-em) * 0.75);
-  font-weight: 700;
-  color: #1b5c53;
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-#zqp-game-root .zqp-btn-close-drawer {
-  background: transparent;
-  border: none;
-  font-size: calc(var(--zqp-quiz-em) * 0.6875);
-  font-weight: 700;
-  color: #6e6c70;
-  cursor: pointer;
-  padding: 0.2rem 0.4rem;
-  border-radius: 0.25rem;
-}
-
-#zqp-game-root .zqp-btn-close-drawer:hover {
-  background: #e3eeec;
-  color: #1b5c53;
-}
-
-#zqp-game-root .zqp-drawer-body {
-  padding: 0.75rem 1rem;
-  font-size: calc(var(--zqp-quiz-em) * 0.75);
-  line-height: 1.45;
-  color: #334155;
-  overflow: visible;
-  flex: 1;
-}
-
-#zqp-game-root .zqp-drawer-card {
-  padding: 0.625rem;
-  border-radius: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-
-#zqp-game-root .zqp-drawer-card-explanation {
-  background: #faf8f5;
-  border: 1px solid #e2ddd5;
-}
-
-#zqp-game-root .zqp-drawer-card-zqp {
-  background: #edf7f4;
-  border: 1px solid #bbd1cd;
-}
-
-#zqp-game-root .zqp-drawer-actions {
-  padding: 0.5rem 1rem;
-  display: flex;
-  justify-content: flex-end;
-  border-top: 1px solid #bbd1cd;
-  background: #ffffff;
-}
-
+#zqp-game-root {
 ${mythStyles}
+}
 @property --zqp-quiz-em { syntax: "<length>"; inherits: true; initial-value: 16px; }
 #zqp-game-root { --zqp-quiz-em: 1em; font-size: inherit; overflow-wrap: anywhere; }
 #zqp-game-root [hidden] { display: none !important; }
@@ -395,7 +304,7 @@ ${mythStyles}
 #zqp-game-root .zqp-measurements { visibility: hidden; pointer-events: none; }
 #zqp-game-root .zqp-screen-body { display: flex; flex-direction: column; min-width: 0; }
 #zqp-game-root .zqp-content { margin-block: auto; min-width: 0; }
-#zqp-game-root .zqp-footer, #zqp-game-root .zqp-result-actions { flex-wrap: wrap; gap: .5rem; }
+#zqp-game-root .zqp-footer, #zqp-game-root .zqp-result-actions { justify-content: flex-end; flex-wrap: wrap; gap: .5rem; }
 #zqp-game-root .zqp-result-actions { margin-inline-start: auto; display: flex; justify-content: flex-end; }
 #zqp-game-root .zqp-footer button { max-width: 100%; white-space: normal; }
 #zqp-game-root .zqp-myth-grid .zqp-papercut-card { padding: .875rem; text-align: center; }
@@ -404,9 +313,7 @@ ${mythStyles}
 #zqp-game-root .zqp-myth-choice span { display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: #ffe4e6; color: #be123c; }
 #zqp-game-root .zqp-myth-choice[data-drop-myth-target="fact"] span { background: #d1fae5; color: #047857; }
 #zqp-game-root .zqp-myth-hint { margin-bottom: .625rem; font-size: calc(var(--zqp-quiz-em) * .6875); }
-#zqp-game-root .zqp-myth-feedback { margin-top: .625rem; border-top: 2px solid var(--zqp-primary); background: #fdfcf9; }
-#zqp-game-root .zqp-myth-feedback > div { background: #f2ede4; border-bottom: 1px solid #bbd1cd; padding: .5rem 1rem; font-size: calc(var(--zqp-quiz-em) * .75); font-weight: bold; color: #1b5c53; }
-#zqp-game-root .zqp-myth-feedback p, #zqp-game-root .zqp-result-advice { background: #edf7f4; border: 1px solid #bbd1cd; padding: .625rem; margin: 1rem; border-radius: .5rem; font-size: calc(var(--zqp-quiz-em) * .6875); color: #1b5c53; }
+#zqp-game-root .zqp-result-advice { background: #edf7f4; border: 1px solid #bbd1cd; padding: .625rem; margin: 1rem; border-radius: .5rem; font-size: calc(var(--zqp-quiz-em) * .6875); color: #1b5c53; }
 #zqp-game-root .zqp-finished .zqp-footer > :not(.zqp-result-actions) { display: none; }
 #zqp-game-root .zqp-finished .zqp-content { display: flex; flex: 1; margin: 0; }
 #zqp-game-root .zqp-result { display: flex; flex: 1; flex-direction: column; text-align: center; max-width: 32rem; margin: 0 auto; padding: .5rem; }
@@ -423,6 +330,11 @@ ${mythStyles}
 #zqp-game-root [data-zqp-drag] { touch-action: none; }
 @media print { #zqp-game-root .zqp-measurements { display: none; } }
 
+#zqp-game-root .zqp-answer-options { display: grid; gap: .45rem; margin-top: .5rem; }
+#zqp-game-root .zqp-answer-options label { display: flex; align-items: center; gap: .5rem; cursor: pointer; touch-action: manipulation; }
+#zqp-game-root .zqp-answer-options input { flex: none; accent-color: var(--zqp-primary); }
+#zqp-game-root .zqp-answer-options button, #zqp-game-root button[data-action="ClickThreat"], #zqp-game-root button[data-action="ClickSolution"] { text-align: left; width: 100%; }
+#zqp-game-root .zqp-myth-grid + .zqp-answer-feedback { margin-top: .625rem; }
 /* 6. FLOATING GHOST ELEMENT FOR POINTER DRAG */
 .zqp-floating-ghost {
   position: fixed;
@@ -471,7 +383,7 @@ ${mythStyles}
     color: #000000 !important;
     overflow: visible !important;
   }
-  .zqp-footer, .zqp-btn-primary, .zqp-btn-secondary, #zqp-drawer {
+  .zqp-footer, .zqp-btn-primary, .zqp-btn-secondary {
     display: none !important;
   }
   .zqp-header {
@@ -504,11 +416,6 @@ ${mythStyles}
   </main>
 
   <footer class="zqp-footer">
-    <div>
-      <button id="zqp-btn-reveal" type="button" class="zqp-btn-secondary">
-        💡 Lösung anzeigen
-      </button>
-    </div>
     <div id="zqp-footer-actions">
       <button id="zqp-btn-action" type="button" class="zqp-btn-primary" disabled>
         ${escapeHtml(actionLabels[0] || "")}
@@ -520,24 +427,11 @@ ${mythStyles}
     </div>
   </footer></div>
 
-  <!-- Slide-Up Feedback Drawer -->
-  <div id="zqp-drawer" class="zqp-drawer">
-    <div class="zqp-drawer-header">
-      <div id="zqp-drawer-title" class="zqp-drawer-title">✓ Auswertung</div>
-      <button id="zqp-btn-close-drawer" type="button" class="zqp-btn-close-drawer">
-        ${escapeHtml(quiz.customLabels?.feedbackCloseLabel || "Ansicht ansehen ✕")}
-      </button>
-    </div>
-    <div id="zqp-drawer-body" class="zqp-drawer-body"></div>
-    <div class="zqp-drawer-actions">
-      <button id="zqp-btn-drawer-next" type="button" class="zqp-btn-primary">
-        ${escapeHtml(actionLabels[0] || "")}
-      </button>
-    </div>
-  </div></div>
+  </div>
 </div>`;
 
-  const js = quizRuntime;
+  // Inject the same standalone grading function that the React preview imports.
+  const js = "(function () {\n" + attemptModule.replace(/^export default /m, "") + "\n" + quizRuntime + "\n})();";
 
   const fullStandaloneHtml = `<!DOCTYPE html>
 <html lang="de">
